@@ -1,0 +1,52 @@
+/** Fuseau horaire IANA de l'appareil. */
+export const deviceTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+
+/** Décalage (ms) du fuseau `tz` à l'instant `utcMs`. */
+function tzOffset(utcMs: number, tz: string): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(new Date(utcMs));
+  const g = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+  const asUtc = Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute'), g('second'));
+  return asUtc - Math.floor(utcMs / 1000) * 1000;
+}
+
+/** Convertit une date + heure « murale » d'un fuseau donné en instant ISO UTC. */
+export function wallTimeToIso(date: string, time: string, tz: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const [hh, mm] = time.split(':').map(Number);
+  const guess = Date.UTC(y, m - 1, d, hh, mm);
+  let utc = guess - tzOffset(guess, tz);
+  utc = guess - tzOffset(utc, tz); // second passage pour les changements d'heure
+  return new Date(utc).toISOString();
+}
+
+/** « jeudi 10 décembre 2026 » — calculé sur la date saisie, sans dérive de fuseau. */
+export function formatDateFr(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const s = new Intl.DateTimeFormat('fr-FR', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+  }).format(new Date(Date.UTC(y, m - 1, d, 12)));
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+export function formatDateShortFr(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Intl.DateTimeFormat('fr-FR', {
+    weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC',
+  }).format(new Date(Date.UTC(y, m - 1, d, 12)));
+}
+
+/** « 17 h » ou « 17 h 30 » */
+export function formatTimeFr(time: string): string {
+  const [h, m] = time.split(':');
+  return m === '00' ? `${Number(h)} h` : `${Number(h)} h ${m}`;
+}
+
+/** Date locale du jour au format AAAA-MM-JJ (jamais toISOString). */
+export function todayLocal(): string {
+  const n = new Date();
+  const p = (x: number) => String(x).padStart(2, '0');
+  return `${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`;
+}
