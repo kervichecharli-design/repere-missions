@@ -18,7 +18,8 @@ import { PlaceSheet } from './components/PlaceSheet';
 import { inviteFromUrl } from './lib/friends';
 import { placeToMission, reverse, type PlaceResult } from './lib/poi';
 import { homeCity, onHomeCity } from './lib/home';
-import type { Category, MissionPlace } from './lib/types';
+import type { Category, IconId, MissionPlace } from './lib/types';
+import { missionIconForPlace } from './lib/poiIcons';
 
 type Tab = 'map' | 'agenda' | 'friends';
 
@@ -41,7 +42,7 @@ type View =
   | { kind: 'list'; tab?: ListTab }
   | { kind: 'menu' }
   | { kind: 'group'; ids: string[] }
-  | { kind: 'form'; editId: string | null; date?: string; place?: MissionPlace; title?: string; category?: Category }
+  | { kind: 'form'; editId: string | null; date?: string; place?: MissionPlace; title?: string; category?: Category; icon?: IconId }
   | { kind: 'search' }
   | { kind: 'place'; p: PlaceResult };
 
@@ -321,7 +322,7 @@ export default function App() {
     mapRef.current?.frame(p);
   };
   const closeSearch = () => { showPlaces([]); setView({ kind: 'none' }); };
-  const newMission = (date?: string, place?: MissionPlace, title?: string, category?: Category) => setView({ kind: 'form', editId: null, date, place, title, category });
+  const newMission = (date?: string, place?: MissionPlace, title?: string, category?: Category, icon?: IconId) => setView({ kind: 'form', editId: null, date, place, title, category, icon });
   /** Type de mission suggéré par la catégorie du lieu (modifiable dans le formulaire). */
   const categoryForPlace = (p: PlaceResult): Category | undefined => {
     const c = p.category.toLowerCase();
@@ -407,7 +408,9 @@ export default function App() {
         <Friends incoming={incoming} onIncomingDone={() => { setIncoming(null); clearUrlParam('invite'); }} toast={setToast} />
       )}
 
-      <nav className={`tabbar${viewOpen && view.kind !== 'menu' ? ' tabbar--under' : ''}`} aria-label="Navigation principale">
+      <nav className={`tabbar${viewOpen && view.kind !== 'menu' ? ' tabbar--under' : ''}`} aria-label="Navigation principale"
+        style={{ ['--i' as string]: ['map', 'agenda', 'friends'].indexOf(tab) }}>
+        <span className="tabbar__ind" aria-hidden="true" />
         {([['map', 'Carte', 'map'], ['agenda', 'Agenda', 'calendar'], ['friends', 'Amis', 'users']] as const).map(([id, label, icon]) => (
           <button key={id} type="button" className={`tabbar__btn${tab === id ? ' is-on' : ''}`} aria-current={tab === id ? 'page' : undefined}
             data-testid={`tab-${id}`} onClick={() => { setView({ kind: 'none' }); if (id !== 'map') showPlaces([]); setTab(id); }}>
@@ -427,7 +430,7 @@ export default function App() {
       {view.kind === 'place' && (
         <PlaceSheet key={view.p.id} p={view.p} loadingAddress={placeAddrLoading} onHeight={() => {}}
           onClose={() => { mapRef.current?.setPlaces(places, null); setView(places.length ? { kind: 'search' } : { kind: 'none' }); }}
-          onCreate={() => newMission(undefined, placeToMission(view.p), view.p.name, categoryForPlace(view.p))} />
+          onCreate={() => newMission(undefined, placeToMission(view.p), undefined, categoryForPlace(view.p), missionIconForPlace(view.p))} />
       )}
       {view.kind === 'list' && (
         <MissionList upcoming={upcoming} past={active.filter((m) => m.startsAt < nowIso).reverse()} done={done} initialTab={view.tab ?? 'upcoming'}
@@ -442,7 +445,7 @@ export default function App() {
       )}
 
       {view.kind === 'form' && (
-        <MissionForm key={view.editId ?? 'new'} initial={editing} guard={formGuard} prefill={view.editId ? null : { date: view.date, place: view.place, title: view.title, category: view.category }}
+        <MissionForm key={view.editId ?? 'new'} initial={editing} guard={formGuard} prefill={view.editId ? null : { date: view.date, place: view.place, title: view.title, category: view.category, icon: view.icon }}
           onCancel={() => setView(editing ? { kind: 'detail', id: editing.id } : { kind: 'none' })} onSave={handleSave} />
       )}
 

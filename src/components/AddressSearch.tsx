@@ -105,7 +105,7 @@ export function AddressSearch({ value, onChange, invalid }: Props) {
 
       {value && (
         <div className="addr__picked" data-testid="picked-place">
-          <span className={`tag tag--${value.precision}`}>{precisionLabel(value.precision)}</span>
+          <span className={`tag tag--${value.precision}`}>{(value.precision === 'lieu' && value.category) || precisionLabel(value.precision)}</span>
           <span className="addr__label">{value.label}</span>
         </div>
       )}

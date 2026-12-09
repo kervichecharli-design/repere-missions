@@ -7,7 +7,9 @@
 export type Category = 'rdv' | 'sortie' | 'sport' | 'photo' | 'autre';
 export type IconId =
   | 'calendar' | 'scissors' | 'glass' | 'run' | 'camera' | 'star'
-  | 'heart' | 'music' | 'food' | 'medical' | 'cart' | 'flag' | 'envelope';
+  | 'heart' | 'music' | 'food' | 'medical' | 'cart' | 'flag' | 'envelope'
+  // Pictogrammes partagés avec les enseignes (une mission créée depuis un lieu hérite du sien).
+  | 'euro' | 'glasses' | 'book' | 'cup' | 'bread' | 'bag' | 'pin';
 /** commune : centre de la commune ; adresse : point BAN ; lieu : point d'un établissement. */
 export type Precision = 'commune' | 'adresse' | 'lieu';
 export type Status = 'active' | 'done';

@@ -69,7 +69,7 @@ export const Upcoming = forwardRef<HTMLElement, Props>(function Upcoming(
                 <li key={m.id}>
                   <button type="button" className="up__row" onClick={() => onOpen(m)} data-testid="upcoming-row"
                     aria-label={`${m.title}, ${when(m)}, ${cityOf(m)}`}>
-                    <span className="up__dot" style={{ ['--c' as string]: categoryOf(m.category).color }} aria-hidden="true" />
+                    <Illus id={m.icon} color={categoryOf(m.category).color} size={24} />
                     <span className="up__rowname">{m.title}</span>
                     <span className="up__rowtime">{shortDay(dayLabel(m.date, today))} {formatTimeFr(m.time)}</span>
                   </button>

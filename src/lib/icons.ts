@@ -1,4 +1,5 @@
 import type { IconId } from './types';
+import { poiPath } from './poiIcons';
 
 /** Pictogrammes originaux, tracés au trait dans une grille de 24 × 24. */
 export const ICONS: Record<IconId, { label: string; svg: string }> = {
@@ -14,6 +15,13 @@ export const ICONS: Record<IconId, { label: string; svg: string }> = {
   medical: { label: 'Santé', svg: '<path d="M9.5 3.5h5v6h6v5h-6v6h-5v-6h-6v-5h6z"/>' },
   cart: { label: 'Courses', svg: '<path d="M3 4h2.5l2.4 11h10.3l2.1-8H6.6"/><circle cx="9.5" cy="19" r="1.6"/><circle cx="16.5" cy="19" r="1.6"/>' },
   envelope: { label: 'Enveloppe', svg: '<rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="m4 7 8 6 8-6"/>' },
+  euro: { label: 'Banque', svg: poiPath('bank') },
+  glasses: { label: 'Lunettes', svg: poiPath('glasses') },
+  book: { label: 'Livre', svg: poiPath('book') },
+  cup: { label: 'Café', svg: poiPath('cup') },
+  bread: { label: 'Boulangerie', svg: poiPath('bread') },
+  bag: { label: 'Boutique', svg: poiPath('bag') },
+  pin: { label: 'Lieu', svg: poiPath('pin') },
   flag: { label: 'Drapeau', svg: '<path d="M5.5 21V3.5M5.5 4h12l-2.5 4.2 2.5 4.3h-12"/>' },
 };
 

@@ -1,3 +1,4 @@
+import type { IconId } from './types';
 /**
  * Pictogrammes des lieux publics : une seule famille au trait (grille 24 × 24, trait 1.8),
  * utilisée dans l'infobulle, la fiche du lieu et les résultats de recherche.
@@ -14,7 +15,7 @@ const P: Record<PoiIconId, string> = {
   cup: '<path d="M4.5 9.5h11.5v4.5a4.5 4.5 0 0 1-4.5 4.5H9a4.5 4.5 0 0 1-4.5-4.5z"/><path d="M16 10.5h1.5a2.5 2.5 0 0 1 0 5H16M8 3.5c-.7.9-.7 1.9 0 2.8M11.6 3.5c-.7.9-.7 1.9 0 2.8"/>',
   bread: '<path d="M4.5 11.2a7.5 5.3 0 0 1 15 0V18a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z"/><path d="M9 9.8l1 3M13.2 9.3l1 3"/>',
   cross: '<path d="M9.5 4h5v5.5H20v5h-5.5V20h-5v-5.5H4v-5h5.5z"/>',
-  bank: '<path d="M3.5 9.5 12 4l8.5 5.5z"/><path d="M5.5 10.5v7M10 10.5v7M14 10.5v7M18.5 10.5v7M3.5 20.5h17"/>',
+  bank: '<circle cx="12" cy="12" r="8.5"/><path d="M15.6 8.6a4.4 4.4 0 1 0 0 6.8M7 10.7h6.2M7 13.3h6.2"/>',
   school: '<path d="M2.5 9.3 12 4.8l9.5 4.5L12 13.8z"/><path d="M6.5 11.3v4.4c3 2.4 8 2.4 11 0v-4.4M21.5 9.3v5"/>',
   train: '<rect x="6" y="3.5" width="12" height="13" rx="3"/><path d="M6 10.5h12M9 20.5l1.6-4M15 20.5l-1.6-4"/><circle cx="9.5" cy="13.4" r=".6"/><circle cx="14.5" cy="13.4" r=".6"/>',
   bag: '<path d="M5 8h14l-1.1 12.5H6.1z"/><path d="M9 10V6.5a3 3 0 0 1 6 0V10"/>',
@@ -42,7 +43,7 @@ const RULES: [RegExp, PoiIconId][] = [
   [/boulang|pâtiss|fromag|primeur|boucherie/i, 'bread'],
   [/pharmac/i, 'cross'],
   [/banque|distributeur|change|prêt/i, 'bank'],
-  [/école|collège|lycée|universit|enseignement|crèche|maternelle/i, 'school'],
+  [/école|collège|lycée|universit|enseignement|crèche|maternelle/i, 'book'],
   [/gare|tram|métro|arrêt|embarcad|aérodrome/i, 'train'],
   [/biblioth|librair|presse|papeterie/i, 'book'],
   [/fleur/i, 'flower'],
@@ -65,3 +66,12 @@ export function poiIconId(p: { category: string; kind?: string }): PoiIconId {
 
 export const poiIconSvg = (id: PoiIconId, size = 16) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[id]}</svg>`;
+
+/** Pictogramme de mission correspondant à celui d'une enseigne (même dessin partout). */
+const TO_MISSION: Partial<Record<PoiIconId, IconId>> = {
+  glasses: 'glasses', scissors: 'scissors', cutlery: 'food', glass: 'glass', cup: 'cup', bread: 'bread', cross: 'medical',
+  bank: 'euro', school: 'book', book: 'book', bag: 'bag', health: 'medical', dumbbell: 'run', ticket: 'star', flower: 'heart',
+};
+export const missionIconForPlace = (p: { category: string; kind?: string }): IconId => TO_MISSION[poiIconId(p)] ?? 'pin';
+/** Tracé brut (grille 24) réutilisé par les pictogrammes de mission. */
+export const poiPath = (id: PoiIconId) => P[id];

@@ -162,6 +162,13 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         arrived();
         return;
       }
+      // Lieu déjà visible à une échelle de rue : on garde le cadrage (la fiche décalera juste ce qu'il faut).
+      const here = map.project([m.place.lng, m.place.lat]);
+      const box = map.getContainer().getBoundingClientRect();
+      if (map.getZoom() >= zoom - 2.5 && here.x > 30 && here.x < box.width - 30 && here.y > topPx && here.y < box.height - 60) {
+        window.setTimeout(arrived, 120); // le temps que le repère sélectionné soit dessiné
+        return;
+      }
       let userTook = false;
       const take = () => { userTook = true; };
       const evs = ['mousedown', 'touchstart', 'wheel'] as const;

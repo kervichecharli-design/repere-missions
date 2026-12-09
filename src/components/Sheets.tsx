@@ -83,7 +83,7 @@ export function MissionDetail({ m, onClose, onHeight, onEdit, onDone, onDelete, 
             <UiIcon name="pin" size={15} />
             <span>
               <span data-testid="detail-place">{m.place.label}</span>{' '}
-              <span className={`tag tag--${m.place.precision}`}>{precisionLabel(m.place.precision)}</span>
+              <span className={`tag tag--${m.place.precision}`}>{(m.place.precision === 'lieu' && m.place.category) || precisionLabel(m.place.precision)}</span>
             </span>
           </p>
           {m.note && (
