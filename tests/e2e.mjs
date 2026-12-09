@@ -129,7 +129,12 @@ await page.getByRole('button', { name: 'Fermer' }).click();
 // 7. Depuis la liste (tri par date)
 await page.getByRole('button', { name: 'Toutes les missions' }).click();
 const rows = await page.getByTestId('list-active').locator('.row__title').allTextContents();
-ok(rows.filter((r) => r !== 'Un verre avec Clara').join('|') === 'Passage chez le coiffeur|Balade' && rows[0] === 'Un verre avec Clara', `Liste triée par date : ${rows.join(' → ')}`);
+ok(rows.filter((r) => r !== 'Un verre avec Clara').join('|') === 'Passage chez le coiffeur|Balade' && rows.includes('Un verre avec Clara'), `Liste triée par date : ${rows.join(' → ')}`);
+const stored = await page.evaluate(async () => {
+  const req = indexedDB.open('repere'); await new Promise((r) => (req.onsuccess = r));
+  return await new Promise((r) => { const q = req.result.transaction('missions').objectStore('missions').getAll(); q.onsuccess = () => r(q.result.map((m) => m.id)); });
+});
+ok(!stored.includes('demo-un-verre-avec-clara') && stored.length >= 2, `Mission d’exemple absente du stockage (${stored.length} vraies missions enregistrées)`);
 await shot('07-liste');
 await page.getByTestId('list-active').getByText('Passage chez le coiffeur').click();
 await page.getByTestId('mission-detail').waitFor();

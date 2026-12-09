@@ -28,6 +28,7 @@ export interface MapHandle {
 interface Props {
   missions: Mission[];          // missions à afficher (actives + éventuelle sélection)
   selectedId: string | null;
+  nextId?: string | null;       // prochaine mission : sa balise porte l'accent même sans sélection
   bottomInset: number;          // hauteur occupée par la barre du bas
   getTopInset: () => number;    // bas du panneau « Missions à venir » (lu dans le DOM)
   onSelect: (ids: string[]) => void;
@@ -82,7 +83,7 @@ function groupByPlace(missions: Mission[]) {
 }
 
 export const MapView = forwardRef<MapHandle, Props>(function MapView(
-  { missions, selectedId, bottomInset, getTopInset, onSelect, onStatus },
+  { missions, selectedId, nextId = null, bottomInset, getTopInset, onSelect, onStatus },
   ref,
 ) {
   const el = useRef<HTMLDivElement>(null);
@@ -192,7 +193,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
     });
     map.touchZoomRotate.disableRotation();
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
-    map.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: 80 }), 'bottom-left');
+    map.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: 60 }), 'bottom-left');
     mapRef.current = map;
     (window as unknown as { __map: maplibregl.Map }).__map = map; // aide aux tests
 
@@ -220,7 +221,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
     let shadeAt = 0;
     const themed = !MAP_STYLE_URL;
     const updateLight = (force = false) => {
-      if (!themed || !map.isStyleLoaded()) return;
+      if (!themed || !map.getLayer('background')) return; // pas isStyleLoaded : faux tant que des tuiles chargent (pendant un trajet)
       const c = map.getCenter();
       const t = themeAt(c.lng, c.lat, map.getZoom());
       if (force || t !== curT) {
@@ -246,6 +247,12 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
       updateLight();
     });
     map.on('moveend', () => updateLight());
+    // Pendant un trajet (globe → rue), l'ambiance suit la descente au lieu de basculer à l'arrivée.
+    let lastLight = 0;
+    map.on('move', () => {
+      const n = performance.now();
+      if (n - lastLight > 250) { lastLight = n; updateLight(); }
+    });
     const onVis = () => document.visibilityState === 'visible' && updateLight();
     document.addEventListener('visibilitychange', onVis);
     const tick = window.setInterval(() => updateLight(), 60_000);
@@ -306,7 +313,8 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
       const isSel = sorted.some((m) => m.id === selectedId);
       const lead = sorted.find((m) => m.id === selectedId) ?? sorted[0];
       const cat = categoryOf(lead.category);
-      const sig = `${key}|${sorted.map((m) => m.id + m.icon + m.category + m.status + m.title).join(',')}|${isSel}`;
+      const isNext = !isSel && sorted.some((m) => m.id === nextId);
+      const sig = `${key}|${sorted.map((m) => m.id + m.icon + m.category + m.status + m.title).join(',')}|${isSel}|${isNext}`;
       seen.add(key);
       const existing = markers.current.get(key);
       if (existing && existing.getElement().dataset.sig === sig) continue;
@@ -314,7 +322,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
 
       const node = document.createElement('button');
       node.type = 'button';
-      node.className = `pin${isSel ? ' pin--sel' : ''}${lead.status === 'done' ? ' pin--done' : ''}`;
+      node.className = `pin${isSel ? ' pin--sel' : ''}${isNext ? ' pin--next' : ''}${lead.status === 'done' ? ' pin--done' : ''}`;
       node.dataset.sig = sig;
       node.dataset.ids = sorted.map((m) => m.id).join(',');
       node.style.setProperty('--c', cat.color);
@@ -322,7 +330,8 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         'aria-label',
         sorted.length > 1 ? `${sorted.length} missions à cet endroit` : `Mission : ${lead.title}`,
       );
-      node.innerHTML = `<span class="pin__halo"></span><span class="pin__body">${iconSvg(lead.icon, 17, 2.2)}</span><span class="pin__tip"></span>${
+      // Balise : tête ronde (pictogramme), tige fine, point au sol. Sélectionnée : réticule au sol.
+      node.innerHTML = `<span class="pin__ret" aria-hidden="true"></span><span class="pin__foot"></span><span class="pin__stem"></span><span class="pin__head">${iconSvg(lead.icon, 15, 2.1)}</span>${
         sorted.length > 1 ? `<span class="pin__count">${sorted.length}</span>` : ''
       }`;
       node.addEventListener('click', (ev) => {
@@ -341,7 +350,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         markers.current.delete(k);
       }
     }
-  }, [missions, selectedId]);
+  }, [missions, selectedId, nextId]);
 
   return <div ref={el} className="map" data-testid="map" />;
 });

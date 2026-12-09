@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon, UiIcon } from './Icon';
 import { categoryOf, type Mission } from '../lib/types';
-import { dayLabel, formatDateFr, formatTimeFr } from '../lib/time';
+import { dayLabel, formatDateFr, formatTimeFr, relativeFr } from '../lib/time';
+import { isDemo } from '../lib/demo';
 import { shortPlace } from '../lib/places';
 import { precisionLabel } from '../lib/geocode';
 
@@ -39,7 +40,7 @@ export function Badge({ m, size = 44 }: { m: Mission; size?: number }) {
   const c = categoryOf(m.category);
   return (
     <span className={`badge${m.status === 'done' ? ' badge--done' : ''}`} style={{ ['--c' as string]: c.color, width: size, height: size }}>
-      <Icon id={m.icon} size={Math.round(size * 0.5)} />
+      <Icon id={m.icon} size={Math.round(size * 0.52)} />
     </span>
   );
 }
@@ -51,24 +52,38 @@ export function MissionDetail({ m, onClose, onHeight, onEdit, onDone, onDelete }
   const c = categoryOf(m.category);
   const [more, setMore] = useState(false);
   const past = m.status === 'active' && m.startsAt < new Date().toISOString();
+  const demo = isDemo(m);
+  const state = m.status === 'done' ? 'Terminée' : past ? 'Passée' : relativeFr(m.startsAt);
   return (
     <Sheet onClose={onClose} onHeight={onHeight} label={`Mission ${m.title}`} className="sheet--detail"
-      head={<p className="invite__kicker"><Badge m={m} size={20} /> <span>{c.label}{m.status === 'done' ? ' · Terminée' : past ? ' · Passée' : ''}</span></p>}>
+      head={
+        <p className="invite__kicker" style={{ ['--c' as string]: c.color }}>
+          <span className="invite__dot" aria-hidden="true" />
+          <span>{c.label}</span><span className="invite__state">{state}</span>
+          {demo && <span className="tag tag--demo">Exemple</span>}
+        </p>
+      }>
       <article className="invite" data-testid="mission-detail" style={{ ['--c' as string]: c.color }}>
         <div className="invite__body">
           <h2 className="invite__title">{m.title}</h2>
           <p className="invite__when" data-testid="detail-when">
-            <strong>{dayLabel(m.date)}</strong> · <strong>{formatTimeFr(m.time)}</strong>
+            <span className="invite__day">{dayLabel(m.date)}</span>
+            <span className="invite__hour">{formatTimeFr(m.time)}</span>
             <span className="invite__date">{formatDateFr(m.date)}</span>
           </p>
           <p className="invite__place">
-            <UiIcon name="pin" size={16} />
+            <UiIcon name="pin" size={15} />
             <span>
               <span data-testid="detail-place">{m.place.label}</span>{' '}
               <span className={`tag tag--${m.place.precision}`}>{precisionLabel(m.place.precision)}</span>
             </span>
           </p>
-          {m.note && <blockquote className="invite__note" data-testid="detail-note">{m.note}</blockquote>}
+          {m.note && (
+            <blockquote className="invite__note" data-testid="detail-note">
+              <span className="invite__quote" aria-hidden="true">“</span>{m.note}
+            </blockquote>
+          )}
+          {demo && <p className="invite__demo">Mission d’exemple : elle n’est pas enregistrée avec vos missions.</p>}
         </div>
         <div className="invite__actions">
           <button type="button" className="qbtn" onClick={onEdit}><UiIcon name="edit" size={16} /> Modifier</button>
@@ -83,7 +98,7 @@ export function MissionDetail({ m, onClose, onHeight, onEdit, onDone, onDelete }
             {more && (
               <div className="popmenu" role="menu" aria-label="Autres actions">
                 <button type="button" role="menuitem" className="popmenu__item popmenu__item--danger" onClick={() => { setMore(false); onDelete(); }}>
-                  <UiIcon name="trash" size={16} /> Supprimer la mission
+                  <UiIcon name="trash" size={16} /> {demo ? 'Masquer l’exemple' : 'Supprimer la mission'}
                 </button>
               </div>
             )}
@@ -104,6 +119,7 @@ export function MissionRow({ m, onOpen, state }: { m: Mission; onOpen: () => voi
           <span className="row__place">
             {state === 'past' && <span className="pill pill--past">Passée</span>}
             {state === 'done' && <span className="pill pill--done">Terminée</span>}
+            {isDemo(m) && <span className="pill pill--demo">Exemple</span>}
             {shortPlace(m)}
           </span>
         </span>
@@ -124,9 +140,9 @@ export function MissionList({ upcoming, past, done, initialTab, onClose, onOpen,
 }) {
   const [tab, setTab] = useState<ListTab>(initialTab);
   const tabs: { id: ListTab; label: string; items: Mission[]; empty: string }[] = [
-    { id: 'upcoming', label: 'À venir', items: upcoming, empty: 'Aucune mission à venir.' },
-    { id: 'past', label: 'Passées', items: past, empty: 'Aucun rendez-vous passé non terminé.' },
-    { id: 'done', label: 'Terminées', items: done, empty: 'Aucune mission terminée pour l’instant.' },
+    { id: 'upcoming', label: 'À venir', items: upcoming, empty: 'Rien de prévu pour l’instant. Votre prochain rendez-vous apparaîtra ici et sur la carte.' },
+    { id: 'past', label: 'Passées', items: past, empty: 'Aucun rendez-vous passé en attente. Les missions dont l’heure est passée arrivent ici jusqu’à ce que vous les terminiez.' },
+    { id: 'done', label: 'Terminées', items: done, empty: 'Aucune mission terminée. « Terminer » dans une fiche la range ici.' },
   ];
   const cur = tabs.find((t) => t.id === tab)!;
   return (

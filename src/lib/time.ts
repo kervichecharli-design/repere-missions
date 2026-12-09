@@ -58,8 +58,25 @@ export function dayLabel(date: string, today = todayLocal()): string {
   const t = new Date(y, m - 1, d + 1);
   const p = (x: number) => String(x).padStart(2, '0');
   if (date === `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`) return 'Demain';
+  const [yy, mm, dd] = date.split('-').map(Number);
+  const diff = Math.round((Date.UTC(yy, mm - 1, dd) - Date.UTC(y, m - 1, d)) / 86_400_000);
+  if (diff > 1 && diff < 7) {
+    // Dans la semaine qui vient : le jour en toutes lettres (« Vendredi »), comme on le dit à l'oral.
+    const w = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(yy, mm - 1, dd, 12)));
+    return w.charAt(0).toUpperCase() + w.slice(1);
+  }
   const s = formatDateShortFr(date);
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** « Dans 2 jours », « Dans 3 h », « Il y a 2 jours »… pour l'en-tête de la fiche. */
+export function relativeFr(startsAt: string, now = Date.now()): string {
+  const ms = Date.parse(startsAt) - now;
+  const abs = Math.abs(ms);
+  const h = Math.round(abs / 3_600_000);
+  const d = Math.round(abs / 86_400_000);
+  const txt = abs < 3_600_000 ? `${Math.max(1, Math.round(abs / 60_000))} min` : h < 24 ? `${h} h` : `${d} jour${d > 1 ? 's' : ''}`;
+  return ms >= 0 ? `Dans ${txt}` : `Il y a ${txt}`;
 }
 
 /** Morceaux pour la vignette calendrier : « JEU », « 10 », « DÉC ». */

@@ -6,9 +6,11 @@ import { Confirm, GroupList, MissionDetail, MissionList, type ListTab } from './
 import { OptionsMenu } from './components/OptionsMenu';
 import { UiIcon } from './components/Icon';
 import { Upcoming } from './components/Upcoming';
-import { deviceTimeZone, todayLocal, wallTimeToIso } from './lib/time';
+import { todayLocal } from './lib/time';
 import { deleteMission, loadMissions, requestPersistence, saveMission } from './lib/db';
 import type { Mission } from './lib/types';
+import { DEMO_ID, demoHidden, demoMission, hideDemo, isDemo } from './lib/demo';
+import { Tether, FlightHud } from './components/Tether';
 
 type View =
   | { kind: 'none' }
@@ -21,35 +23,11 @@ type View =
 
 const byStart = (a: Mission, b: Mission) => a.startsAt.localeCompare(b.startsAt) || a.createdAt.localeCompare(b.createdAt);
 
-/** Mission de démonstration à Tours, ajoutée une seule fois (supprimable comme les autres). */
-const DEMO_ID = 'demo-un-verre-avec-clara';
-async function withDemo(all: Mission[]): Promise<Mission[]> {
-  const today = todayLocal();
-  const late = new Date().getHours() >= 18;
-  const [y, mo, d] = today.split('-').map(Number);
-  const t = new Date(y, mo - 1, d + (late ? 1 : 0));
-  const date = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
-  const existing = all.find((m) => m.id === DEMO_ID);
-  let seeded = false;
-  try { seeded = localStorage.getItem('repere:demo') === '1'; } catch { /* ignore */ }
-  // Déjà présente : on la recale sur aujourd'hui tant que personne ne l'a modifiée.
-  if (existing && !(existing.status === 'active' && existing.updatedAt === existing.createdAt && existing.date < date)) return all;
-  if (!existing && seeded) return all;
-  const now = new Date().toISOString();
-  const tz = deviceTimeZone();
-  const demo: Mission = {
-    id: DEMO_ID, schemaVersion: 1, title: 'Un verre avec Clara',
-    place: { label: 'Place Plumereau 37000 Tours', name: 'Place Plumereau', city: 'Tours', postcode: '37000', citycode: '37261',
-      lng: 0.683596, lat: 47.395353, precision: 'adresse', source: 'demo' },
-    date, time: '18:00', timeZone: tz, startsAt: wallTimeToIso(date, '18:00', tz),
-    category: 'sortie', icon: 'glass', note: 'Je connais une terrasse qui va te plaire.',
-    status: 'active', visibility: 'private', createdAt: now, updatedAt: now,
-  };
-  try {
-    await saveMission(demo);
-    localStorage.setItem('repere:demo', '1');
-  } catch { /* la démo reste en mémoire */ }
-  return [...all.filter((m) => m.id !== DEMO_ID), demo];
+/** Anciennes versions : la démo était écrite dans IndexedDB. On la retire des vraies données. */
+async function purgeLegacyDemo(all: Mission[]): Promise<Mission[]> {
+  if (!all.some(isDemo)) return all;
+  try { await deleteMission(DEMO_ID); localStorage.removeItem('repere:demo'); } catch { /* ignore */ }
+  return all.filter((m) => !isDemo(m));
 }
 
 export default function App() {
@@ -114,7 +92,10 @@ export default function App() {
 
   useEffect(() => {
     loadMissions()
-      .then(async (m) => setMissions(await withDemo(m)))
+      .then(async (m) => {
+        const real = await purgeLegacyDemo(m);
+        setMissions(demoHidden() ? real : [...real, demoMission()]);
+      })
       .catch((e) => setDbError(`Stockage local indisponible : ${(e as Error).message}`))
       .finally(() => setLoaded(true));
     const on = () => setOnline(true);
@@ -197,6 +178,7 @@ export default function App() {
 
   async function persist(m: Mission) {
     setMissions((all) => [...all.filter((x) => x.id !== m.id), m]);
+    if (isDemo(m)) return; // l'exemple ne touche jamais au stockage
     try {
       await saveMission(m);
       requestPersistence();
@@ -222,6 +204,11 @@ export default function App() {
     setConfirmDel(null);
     setMissions((all) => all.filter((x) => x.id !== m.id));
     setView({ kind: 'none' });
+    if (isDemo(m)) {
+      hideDemo();
+      setToast('Exemple masqué.');
+      return;
+    }
     try {
       await deleteMission(m.id);
       setToast('Mission supprimée.');
@@ -242,7 +229,7 @@ export default function App() {
 
   return (
     <div className="app" style={{ ['--dock' as string]: `${dockH}px` }}>
-      <MapView ref={mapRef} missions={onMap} selectedId={selectedId} bottomInset={dockH + 92} getTopInset={getTopInset} onSelect={onMarker}
+      <MapView ref={mapRef} missions={onMap} selectedId={selectedId} nextId={upcoming[0]?.id ?? null} bottomInset={dockH + 92} getTopInset={getTopInset} onSelect={onMarker}
         onStatus={useCallback((s: { mapError: boolean }) => setMapError(s.mapError), [])} />
 
       <div className="topleft">
@@ -250,7 +237,7 @@ export default function App() {
           onOpen={flyTo} onSeeAll={() => setView({ kind: 'list', tab: 'upcoming' })} />
         {sim && (
           <span className="status-chip status-chip--dev" role="status" data-testid="sim-chip">
-            Lumière simulée · {sim}
+            <UiIcon name="auto" size={14} /> Lumière simulée · {sim}
           </span>
         )}
         {(!online || mapError) && (
@@ -277,10 +264,12 @@ export default function App() {
 
       <nav className={`dock${view.kind === 'none' ? '' : ' dock--under'}`} aria-label="Action principale">
         <button type="button" className="cta" onClick={() => setView({ kind: 'form', editId: null })}>
-          <UiIcon name="plus" size={20} /><span>Nouvelle mission</span>
+          <span className="cta__plus" aria-hidden="true"><UiIcon name="plus" size={18} /></span><span>Nouvelle mission</span>
         </button>
       </nav>
 
+      {view.kind === 'flying' && selected && <FlightHud m={selected} />}
+      {detailOpen && selected && <Tether />}
       {detailOpen && selected && (
         <MissionDetail key={selected.id} m={selected} onClose={() => setView({ kind: 'none' })} onHeight={onDetailHeight}
           onEdit={() => setView({ kind: 'form', editId: selected.id })}
@@ -305,8 +294,9 @@ export default function App() {
       )}
 
       {confirmDel && (
-        <Confirm title="Supprimer cette mission ?" text={`« ${confirmDel.title} » sera retirée de la liste et de la carte. Cette action est définitive.`}
-          confirm="Supprimer" onCancel={() => setConfirmDel(null)} onConfirm={() => handleDelete(confirmDel)} />
+        <Confirm title={isDemo(confirmDel) ? 'Masquer l’exemple ?' : 'Supprimer cette mission ?'}
+          text={isDemo(confirmDel) ? 'La mission d’exemple disparaîtra de la carte et de la liste. Vos missions ne sont pas touchées.' : `« ${confirmDel.title} » sera retirée de la liste et de la carte. Cette action est définitive.`}
+          confirm={isDemo(confirmDel) ? 'Masquer' : 'Supprimer'} onCancel={() => setConfirmDel(null)} onConfirm={() => handleDelete(confirmDel)} />
       )}
 
       {(toast || dbError) && (

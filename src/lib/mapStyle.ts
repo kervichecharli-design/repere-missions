@@ -1,3 +1,4 @@
+import type * as GeoJSON from 'geojson';
 import type { StyleSpecification, ExpressionSpecification, LayerSpecification } from 'maplibre-gl';
 import { GLYPHS_URL, TILEJSON_URL } from './config';
 
@@ -11,78 +12,92 @@ import { GLYPHS_URL, TILEJSON_URL } from './config';
  *  - Région (z6–12)  : villes, grandes routes, cours d'eau marqués, massifs boisés.
  *  - Quartier (z13+) : rues hiérarchisées, noms de rues, bâtiments avec ombre portée « maquette ».
  */
-export type Palette = Record<keyof typeof DAY, string>;
 
-/** Jour : ivoire doux, eau bleu désaturé, sauge, bâtiments gris bleuté, libellés bleu ardoise. */
-export const DAY = {
-  land: '#f3eee3',
-  landShade: '#ebe5d6',
-  urban: '#e8e8e6',
-  urbanEdge: '#dcdde0',
-  ocean: '#b4cbd6',
-  water: '#bcd2dc',
-  coast: '#9db8c6',
-  river: '#93b6c8',
-  waterLabel: '#4f7187',
-  sage: '#d3dfc3',
-  forest: '#c6d6b4',
-  sand: '#ede2c8',
-  ice: '#fafbfc',
-  building: '#dadfe7',
-  buildingEdge: '#c9d0db',
-  path: '#b3b6ba',
-  rail: '#b2b8c2',
+/**
+ * Jour « papier froid » : gris très clair, eau bleu-gris, végétation à peine teintée, routes blanches fines
+ * sans liseré jaune. La hiérarchie vient du ton et de l'épaisseur, pas de la couleur.
+ */
+export type Palette = Record<
+  | 'land' | 'landShade' | 'urban' | 'urbanEdge' | 'ocean' | 'water' | 'coast' | 'river' | 'waterLabel' | 'sage' | 'forest' | 'sand' | 'ice'
+  | 'building' | 'buildingEdge' | 'path' | 'rail' | 'minor' | 'minorCase' | 'major' | 'majorCase' | 'motorway' | 'motorwayCase'
+  | 'minorLow' | 'majorLow' | 'motorwayLow' | 'shieldText' | 'label' | 'labelSoft' | 'labelFaint' | 'halo' | 'boundary' | 'grid' | 'oceanDeep', string>;
+
+export const DAY: Palette = {
+  land: '#eceef1',
+  landShade: '#e7eaee',
+  urban: '#e4e7eb',
+  urbanEdge: '#d9dde3',
+  ocean: '#bccddc',
+  water: '#c3d3e1',
+  coast: '#9fb6ca',
+  river: '#a2bbd0',
+  waterLabel: '#5a7591',
+  sage: '#dde6db',
+  forest: '#d3dfd0',
+  sand: '#ebe6da',
+  ice: '#f8f9fb',
+  building: '#dfe3e9',
+  buildingEdge: '#cfd5de',
+  path: '#c2c8d0',
+  rail: '#b9c0ca',
   minor: '#ffffff',
-  minorCase: '#dfe1e4',
-  major: '#fdf7e8',
-  majorCase: '#d8ceb4',
-  motorway: '#fbefcf',
-  motorwayCase: '#cdb98d',
-  minorLow: '#d9dcdf',
-  majorLow: '#d3c6a6',
-  motorwayLow: '#c9b07c',
-  shieldText: '#6e5a2e',
-  label: '#3b4d68',
-  labelSoft: '#6a7a92',
-  labelFaint: '#8b98ab',
-  halo: '#f6f2e9',
-  boundary: '#a89fc0',
+  minorCase: '#dfe3e8',
+  major: '#ffffff',
+  majorCase: '#cdd3db',
+  motorway: '#fbfbfc',
+  motorwayCase: '#bcc4cf',
+  minorLow: '#d6dbe1',
+  majorLow: '#c9d0d9',
+  motorwayLow: '#b9c1cc',
+  shieldText: '#55606f',
+  label: '#252e3d',
+  labelSoft: '#5f6a7c',
+  labelFaint: '#8a94a4',
+  halo: '#eef0f3',
+  boundary: '#a9b1c2',
+  grid: '#9fb0c4',
+  oceanDeep: '#a4b9cc',
 };
 
-/** Nuit : terrain bleu nuit profond, eau plus sombre, végétation à peine teintée, libellés clairs doux. */
+/**
+ * Nuit « encre » (esprit Minimo Night) : terrain bleu-noir, eau plus profonde soulignée d'un trait bleu,
+ * routes en lignes fines à peine plus claires, libellés pâles et calmes.
+ */
 export const NIGHT: Palette = {
-  land: '#18243f',
-  landShade: '#18243f',
-  urban: '#1a2742',
-  urbanEdge: '#1e2c49',
-  ocean: '#0a1020',
-  water: '#0a1224',
-  coast: '#3b5788',
-  river: '#3f64a0',
-  waterLabel: '#7d9ac4',
-  sage: '#182b36',
-  forest: '#172a34',
-  sand: '#1b2438',
-  ice: '#26324c',
-  building: '#22304f',
-  buildingEdge: '#2b3b5e',
-  path: '#3c4b69',
-  rail: '#3e4c69',
-  minor: '#2b3a5a',
-  minorCase: '#18243f',
-  major: '#4a5b80',
-  majorCase: '#18243f',
-  motorway: '#5f6f92',
-  motorwayCase: '#18243f',
-  minorLow: '#26344f',
-  majorLow: '#3d4d6f',
-  motorwayLow: '#52628a',
-  shieldText: '#e1e6f0',
-  label: '#d5dceb',
-  labelSoft: '#9aa7c0',
-  labelFaint: '#7584a1',
-  halo: '#111a2e',
-  boundary: '#56608a',
+  land: '#111827',
+  landShade: '#111827',
+  urban: '#141c2d',
+  urbanEdge: '#182236',
+  ocean: '#080d18',
+  water: '#090f1c',
+  coast: '#2a4a7a',
+  river: '#2f5690',
+  waterLabel: '#6d8fbf',
+  sage: '#121d26',
+  forest: '#121c25',
+  sand: '#151c2a',
+  ice: '#1c2536',
+  building: '#19223a',
+  buildingEdge: '#202b46',
+  path: '#2a3550',
+  rail: '#2c3752',
+  minor: '#232e45',
+  minorCase: '#111827',
+  major: '#34425f',
+  majorCase: '#111827',
+  motorway: '#43537a',
+  motorwayCase: '#111827',
+  minorLow: '#1f2940',
+  majorLow: '#2e3b56',
+  motorwayLow: '#3d4c70',
+  shieldText: '#c9d2e3',
+  label: '#d9e0ec',
+  labelSoft: '#8a96ad',
+  labelFaint: '#64708a',
+  halo: '#0d1320',
+  boundary: '#3b4566',
+  grid: '#4a6a9c',
+  oceanDeep: '#070b16',
 };
 
 function parse(c: string): [number, number, number] {
@@ -102,7 +117,6 @@ export function mixPalette(t: number): Palette {
 }
 
 const FONT = ['Noto Sans Regular'];
-const FONT_BOLD = ['Noto Sans Bold'];
 const FONT_ITALIC = ['Noto Sans Italic'];
 const NAME: ExpressionSpecification = ['coalesce', ['get', 'name:fr'], ['get', 'name:latin'], ['get', 'name']];
 
@@ -152,7 +166,31 @@ function roadLayers(P: Palette): LayerSpecification[] {
   return [...casings, ...fills];
 }
 
+/** Méridiens tous les 15°, parallèles tous les 15°, densifiés pour épouser la courbure du globe. */
+function graticule(): GeoJSON.FeatureCollection {
+  const f: GeoJSON.Feature[] = [];
+  for (let lng = -180; lng < 180; lng += 15) {
+    const c: [number, number][] = [];
+    for (let lat = -80; lat <= 80; lat += 4) c.push([lng, lat]);
+    f.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: c } });
+  }
+  for (let lat = -75; lat <= 75; lat += 15) {
+    const c: [number, number][] = [];
+    for (let lng = -180; lng <= 180; lng += 4) c.push([lng, lat]);
+    f.push({ type: 'Feature', properties: { eq: lat === 0 }, geometry: { type: 'LineString', coordinates: c } });
+  }
+  return { type: 'FeatureCollection', features: f };
+}
+
 const halo = (P: Palette, w = 1.3) => ({ 'text-halo-color': P.halo, 'text-halo-width': w, 'text-halo-blur': 0.5 });
+/** Vue globe : pas de halo (il fait des pavés sur l'ombre de nuit), ton neutre lisible de jour comme de nuit. */
+const GLOBE_INK = '#8792a6';
+const globeText = (P: Palette, color: string, w: number) => ({
+  'text-color': lin(3, GLOBE_INK, 4.6, color),
+  'text-halo-color': P.halo,
+  'text-halo-width': lin(3, 0, 4.6, w),
+  'text-halo-blur': 0.5,
+});
 
 /** Nom de la couche au-dessus de laquelle se pose l'ombre jour/nuit mondiale (sous les libellés). */
 export const FIRST_LABEL_LAYER = 'water-name';
@@ -162,7 +200,7 @@ export function buildStyle(P: Palette = DAY): StyleSpecification {
     version: 8,
     name: 'Repère',
     glyphs: GLYPHS_URL,
-    sources: { omt: { type: 'vector', url: TILEJSON_URL } },
+    sources: { omt: { type: 'vector', url: TILEJSON_URL }, graticule: { type: 'geojson', data: graticule() } },
     transition: { duration: 900, delay: 0 },
     // Globe à l'échelle mondiale ; MapLibre repasse seul en projection plane en s'approchant du sol.
     projection: { type: 'globe' },
@@ -182,7 +220,7 @@ export function buildStyle(P: Palette = DAY): StyleSpecification {
       // ---- Aplats naturels : très doux, ils ne doivent pas concurrencer les repères ----
       {
         id: 'landcover-ice', type: 'fill', source: 'omt', 'source-layer': 'landcover',
-        filter: cls('ice', 'glacier'), paint: { 'fill-color': P.ice, 'fill-opacity': 0.9 },
+        filter: cls('ice', 'glacier'), paint: { 'fill-color': P.ice, 'fill-opacity': lin(0, 0.12, 4, 0.2, 7, 0.9) },
       },
       {
         id: 'landcover-sand', type: 'fill', source: 'omt', 'source-layer': 'landcover',
@@ -220,7 +258,8 @@ export function buildStyle(P: Palette = DAY): StyleSpecification {
       {
         id: 'water-ocean', type: 'fill', source: 'omt', 'source-layer': 'water',
         filter: ['all', notTunnel, ['==', ['get', 'class'], 'ocean']],
-        paint: { 'fill-color': P.ocean },
+        // Océans un peu plus profonds vus de loin : le globe garde du relief entre terres et mers.
+        paint: { 'fill-color': lin(1, P.oceanDeep, 6, P.ocean) },
       },
       {
         id: 'water', type: 'fill', source: 'omt', 'source-layer': 'water',
@@ -291,6 +330,12 @@ export function buildStyle(P: Palette = DAY): StyleSpecification {
         paint: { 'line-color': P.boundary, 'line-width': lin(1, 0.5, 6, 1, 12, 1.4), 'line-opacity': 0.6, 'line-dasharray': [4, 2] },
       },
 
+      // ---- Graticule : méridiens et parallèles très fins, visibles seulement sur le globe ----
+      {
+        id: 'graticule', type: 'line', source: 'graticule', maxzoom: 5,
+        paint: { 'line-color': P.grid, 'line-width': 0.6, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.35, 3, 0.18, 4.5, 0] },
+      },
+
       // ---- Étiquettes ----
       {
         id: 'water-name', type: 'symbol', source: 'omt', 'source-layer': 'water_name',
@@ -299,7 +344,7 @@ export function buildStyle(P: Palette = DAY): StyleSpecification {
           'text-field': NAME, 'text-font': FONT_ITALIC, 'symbol-placement': 'point', 'text-max-width': 7,
           'text-size': lin(1, 9.5, 6, 12, 12, 13), 'text-letter-spacing': 0.1,
         },
-        paint: { 'text-color': P.waterLabel, ...halo(P, 0.8) },
+        paint: globeText(P, P.waterLabel, 0.8),
       },
       {
         id: 'waterway-name', type: 'symbol', source: 'omt', 'source-layer': 'waterway', minzoom: 10,
@@ -326,15 +371,6 @@ export function buildStyle(P: Palette = DAY): StyleSpecification {
         paint: { 'text-color': P.label, ...halo(P, 1.4) },
       },
       {
-        id: 'road-shield', type: 'symbol', source: 'omt', 'source-layer': 'transportation_name', minzoom: 9,
-        filter: ['all', cls('motorway'), ['has', 'ref'], ['<=', ['length', ['get', 'ref']], 6]],
-        layout: {
-          'text-field': ['get', 'ref'], 'text-font': FONT_BOLD, 'text-size': 9.5, 'symbol-placement': 'line',
-          'symbol-spacing': 600, 'text-rotation-alignment': 'viewport', 'text-padding': 10,
-        },
-        paint: { 'text-color': P.shieldText, 'text-halo-color': P.motorway, 'text-halo-width': 2.5 },
-      },
-      {
         id: 'place-minor', type: 'symbol', source: 'omt', 'source-layer': 'place', minzoom: 13,
         filter: cls('suburb', 'quarter', 'neighbourhood'),
         layout: {
@@ -352,18 +388,18 @@ export function buildStyle(P: Palette = DAY): StyleSpecification {
       {
         id: 'place-town', type: 'symbol', source: 'omt', 'source-layer': 'place', minzoom: 8, maxzoom: 16,
         filter: cls('town'),
-        layout: { 'text-field': NAME, 'text-font': FONT_BOLD, 'text-size': lin(8, 10.5, 12, 13.5, 15, 15), 'text-max-width': 8 },
+        layout: { 'text-field': NAME, 'text-font': FONT, 'text-size': lin(8, 10.5, 12, 13.5, 15, 15), 'text-max-width': 8, 'text-letter-spacing': 0.03 },
         paint: { 'text-color': P.label, ...halo(P, 1.5) },
       },
       {
         id: 'place-city', type: 'symbol', source: 'omt', 'source-layer': 'place', minzoom: 3, maxzoom: 15,
         filter: ['all', cls('city'), ['any', ['>=', ['zoom'], 6], ['<=', ['coalesce', ['get', 'rank'], 99], 2]]],
         layout: {
-          'text-field': NAME, 'text-font': FONT_BOLD, 'text-max-width': 8,
-          'text-size': lin(3, 10, 8, 13.5, 12, 18),
+          'text-field': NAME, 'text-font': FONT, 'text-max-width': 8, 'text-letter-spacing': 0.06,
+          'text-size': lin(3, 10, 8, 13.5, 12, 19),
           'symbol-sort-key': ['coalesce', ['get', 'rank'], 99],
         },
-        paint: { 'text-color': P.label, ...halo(P, 1.6) },
+        paint: globeText(P, P.label, 1.6),
       },
       {
         // Vue monde : peu de texte, grands pays d'abord, en capitales espacées.
@@ -373,7 +409,7 @@ export function buildStyle(P: Palette = DAY): StyleSpecification {
           'text-field': NAME, 'text-font': FONT, 'text-transform': 'uppercase', 'text-letter-spacing': 0.18,
           'text-size': lin(1, 8.5, 6, 12), 'text-max-width': 7, 'symbol-sort-key': ['coalesce', ['get', 'rank'], 9],
         },
-        paint: { 'text-color': P.labelSoft, ...halo(P, 1.1) },
+        paint: globeText(P, P.labelSoft, 1.1),
       },
     ],
   };
