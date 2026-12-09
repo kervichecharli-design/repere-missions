@@ -372,7 +372,8 @@ h2 { font-weight: 600; letter-spacing: -0.015em; }
 }
 .invite__from { display: block; font-style: normal; font-size: 10px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: #c06a52; margin-bottom: 3px; }
 .invite__demo { margin: 2px 0 0; font-size: 11.5px; color: var(--ink-3); }
-.invite__actions { display: flex; gap: 8px; padding-top: 2px; flex: none; }
+.invite__actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px; flex: none; }
+.qbtn.qbtn--map { flex: 1 1 100%; }
 .qbtn {
   flex: 1; min-height: 42px; border: 1px solid var(--line-2); border-radius: 12px; background: rgba(255,255,255,.04); color: var(--ink);
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 13.5px; font-weight: 500;
@@ -606,9 +607,9 @@ input::-webkit-calendar-picker-indicator { filter: invert(0.75); }
 .day__empty { margin: 0; color: var(--ink-3); font-size: 13px; }
 .day--sel { padding-top: 6px; border-top: 1px solid var(--line); justify-items: start; }
 .day--sel .day__list { width: 100%; }
-.aline { width: 100%; min-height: 58px; display: grid; grid-template-columns: 46px auto 1fr; gap: 10px; align-items: center; padding: 8px 12px 8px 10px; border: 0; background: transparent; text-align: left; }
+.aline { width: 100%; min-height: 58px; display: grid; grid-template-columns: 56px auto 1fr; gap: 10px; align-items: center; padding: 8px 12px 8px 10px; border: 0; background: transparent; text-align: left; }
 .aline:active { background: rgba(255,255,255,.04); }
-.aline__time { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.aline__time { white-space: nowrap; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
 .aline__main { display: grid; line-height: 1.3; }
 .aline__title { font-weight: 500; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aline__place { color: var(--ink-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -642,8 +643,10 @@ input::-webkit-calendar-picker-indicator { filter: invert(0.75); }
 .psearch__chips::-webkit-scrollbar { display: none; }
 .chip--sm { min-height: 32px; font-size: 12.5px; background: var(--glass); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); color: var(--ink); }
 .psearch__panel {
-  background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 8px 12px 10px;
-  max-height: min(46vh, 360px); overflow-y: auto; display: grid; gap: 4px;
+  /* Fond à 97 % (pas 100 %) : avec un fond opaque, Chrome croit la carte cachée sous toute la hauteur de la liste
+     défilante et cesse de la dessiner sous le panneau (rectangle noir observé). */
+  background: rgba(13, 19, 34, .97); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 8px 12px 10px;
+  max-height: min(46vh, 360px); overflow-y: auto; display: grid; gap: 4px; contain: paint; overscroll-behavior: contain;
 }
 .psearch__status { margin: 2px 0; font-size: 12.5px; color: var(--ink-2); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .psearch__list { list-style: none; margin: 0; padding: 0; }
@@ -674,7 +677,7 @@ input::-webkit-calendar-picker-indicator { filter: invert(0.75); }
 .homecity__form { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
 .input--sm { min-height: 40px; padding: 8px 12px; font-size: 16px; }
 .homecity__list { list-style: none; margin: 0; padding: 0; }
-.menu { max-height: calc(100dvh - var(--sat) - 70px); overflow-y: auto; }
+.menu { max-height: calc(100dvh - var(--sat) - 70px); overflow-y: auto; background: rgba(13, 19, 34, .97); }
 
 @media (prefers-reduced-motion: reduce) {
   .sheet, .menu, .menuscrim, .popmenu, .modal { animation: none; }
@@ -695,3 +698,5 @@ input::-webkit-calendar-picker-indicator { filter: invert(0.75); }
 /* Petites réactions au toucher */
 .up__row, .row, .qbtn, .chip, .iconbtn, .mapctl__btn, .closebtn, .optbtn { transition: transform .12s ease, background .15s; }
 .row:active, .qbtn:active, .chip:active, .iconbtn:active, .closebtn:active, .optbtn:active { transform: scale(.97); }
+.screen__head h2 { flex: 1 0 auto; }
+@media (max-width: 370px) { .seg--2 .seg__opt .ico { display: none; } .seg--2 .seg__opt { padding: 0 9px; } .screen__head .btn--sm { padding: 0 9px; } }
