@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type MutableRefObject } from 'react';
+import { Confirm } from './Sheets';
 import { AddressSearch } from './AddressSearch';
 import { Icon, UiIcon } from './Icon';
 import { ICON_IDS, ICONS } from '../lib/icons';
@@ -9,7 +10,9 @@ import { newId } from '../lib/db';
 interface Props {
   initial: Mission | null;
   onCancel: () => void;
-  onSave: (m: Mission) => void;
+  onSave: (m: Mission, isNew: boolean) => void | Promise<void>;
+  /** Interrogé par le bouton retour : false si une saisie risque d'être perdue (le formulaire demande alors). */
+  guard?: MutableRefObject<(() => boolean) | null>;
 }
 
 function nextHour() {
@@ -17,7 +20,7 @@ function nextHour() {
   return `${String(h).padStart(2, '0')}:00`;
 }
 
-export function MissionForm({ initial, onCancel, onSave }: Props) {
+export function MissionForm({ initial, onCancel, onSave, guard }: Props) {
   const [title, setTitle] = useState(initial?.title ?? '');
   const [place, setPlace] = useState<MissionPlace | null>(initial?.place ?? null);
   const [date, setDate] = useState(initial?.date ?? todayLocal());
@@ -27,6 +30,17 @@ export function MissionForm({ initial, onCancel, onSave }: Props) {
   const [iconTouched, setIconTouched] = useState(Boolean(initial));
   const [note, setNote] = useState(initial?.note ?? '');
   const [tried, setTried] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [askLeave, setAskLeave] = useState(false);
+  const [start] = useState(() => JSON.stringify([initial?.title ?? '', initial?.place?.label ?? null, initial?.date ?? todayLocal(), initial?.time ?? nextHour(), initial?.category ?? 'rdv', initial?.icon ?? categoryOf('rdv').icon, initial?.note ?? '']));
+  const dirty = JSON.stringify([title, place?.label ?? null, date, time, category, icon, note]) !== start;
+  /** Fermer : direct si rien n'a changé, sinon on propose de continuer ou de quitter. */
+  const requestClose = () => { if (dirty) { setAskLeave(true); return false; } onCancel(); return true; };
+  useEffect(() => {
+    if (!guard) return;
+    guard.current = () => { if (dirty) { setAskLeave(true); return false; } return true; };
+    return () => { guard.current = null; };
+  }, [guard, dirty]);
 
   const errors = {
     title: !title.trim() ? 'Donnez un titre à la mission.' : '',
@@ -49,10 +63,11 @@ export function MissionForm({ initial, onCancel, onSave }: Props) {
       document.getElementById(first)?.focus();
       return;
     }
+    setSaving(true);
     const now = new Date().toISOString();
     // On garde le fuseau d'origine si seule la date/l'heure change d'un appareil à l'autre.
     const tz = initial?.timeZone ?? deviceTimeZone();
-    onSave({
+    void onSave({
       id: initial?.id ?? newId(),
       schemaVersion: 1,
       title: title.trim(),
@@ -69,16 +84,16 @@ export function MissionForm({ initial, onCancel, onSave }: Props) {
       createdAt: initial?.createdAt ?? now,
       updatedAt: now,
       completedAt: initial?.completedAt,
-    });
+    }, !initial);
   }
 
   return (
     <div className="modal" role="dialog" aria-modal="true" aria-labelledby="form-title">
       <form className="form" onSubmit={submit} noValidate>
         <header className="form__head">
-          <button type="button" className="textbtn" onClick={onCancel}>Annuler</button>
+          <button type="button" className="textbtn" onClick={requestClose}>Annuler</button>
           <h2 id="form-title">{initial ? 'Modifier la mission' : 'Nouvelle mission'}</h2>
-          <span className="form__spacer" />
+          <button type="submit" className="textbtn textbtn--strong" disabled={saving}>Enregistrer</button>
         </header>
 
         <div className="form__body">
@@ -144,11 +159,16 @@ export function MissionForm({ initial, onCancel, onSave }: Props) {
         </div>
 
         <footer className="form__foot">
-          <button type="submit" className="btn btn--primary btn--block">
-            <UiIcon name="check" size={18} /> Enregistrer la mission
+          <button type="submit" className="btn btn--primary btn--block" disabled={saving} aria-busy={saving}>
+            {saving ? <span className="spin" aria-hidden="true" /> : <UiIcon name="check" size={18} />}
+            {saving ? 'Enregistrement…' : 'Enregistrer la mission'}
           </button>
         </footer>
       </form>
+      {askLeave && (
+        <Confirm title="Quitter sans enregistrer ?" text="Les informations saisies seront perdues." confirm="Quitter"
+          cancel="Continuer la saisie" onCancel={() => setAskLeave(false)} onConfirm={() => { setAskLeave(false); onCancel(); }} />
+      )}
     </div>
   );
 }

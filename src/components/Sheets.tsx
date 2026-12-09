@@ -6,8 +6,8 @@ import { shortPlace } from '../lib/places';
 import { precisionLabel } from '../lib/geocode';
 
 /** Feuille qui remonte du bas, au-dessus de la barre de commandes. Rapporte sa hauteur. */
-export function Sheet({ children, onClose, onHeight, label, className = '' }: {
-  children: ReactNode; onClose: () => void; onHeight?: (h: number) => void; label: string; className?: string;
+export function Sheet({ children, onClose, onHeight, label, className = '', head }: {
+  children: ReactNode; onClose: () => void; onHeight?: (h: number) => void; label: string; className?: string; head?: ReactNode;
 }) {
   const ref = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -24,10 +24,12 @@ export function Sheet({ children, onClose, onHeight, label, className = '' }: {
   }, [onClose]);
   return (
     <section ref={ref} className={`sheet ${className}`} role="dialog" aria-label={label}>
-      <div className="sheet__grip" aria-hidden="true" />
-      <button type="button" className="sheet__close" onClick={onClose} aria-label="Fermer">
-        <UiIcon name="close" />
-      </button>
+      <header className="sheet__head">
+        <div className="sheet__headmain">{head}</div>
+        <button type="button" className="closebtn" onClick={onClose} aria-label="Fermer">
+          <UiIcon name="close" size={16} /><span>Fermer</span>
+        </button>
+      </header>
       {children}
     </section>
   );
@@ -47,13 +49,13 @@ export function MissionDetail({ m, onClose, onHeight, onEdit, onDone, onDelete }
   onEdit: () => void; onDone: () => void; onDelete: () => void;
 }) {
   const c = categoryOf(m.category);
+  const [more, setMore] = useState(false);
+  const past = m.status === 'active' && m.startsAt < new Date().toISOString();
   return (
-    <Sheet onClose={onClose} onHeight={onHeight} label={`Mission ${m.title}`} className="sheet--detail">
+    <Sheet onClose={onClose} onHeight={onHeight} label={`Mission ${m.title}`} className="sheet--detail"
+      head={<p className="invite__kicker"><Badge m={m} size={20} /> <span>{c.label}{m.status === 'done' ? ' · Terminée' : past ? ' · Passée' : ''}</span></p>}>
       <article className="invite" data-testid="mission-detail" style={{ ['--c' as string]: c.color }}>
         <div className="invite__body">
-          <p className="invite__kicker">
-            <Badge m={m} size={20} /> <span>{c.label}{m.status === 'done' ? ' · Terminée' : ''}</span>
-          </p>
           <h2 className="invite__title">{m.title}</h2>
           <p className="invite__when" data-testid="detail-when">
             <strong>{dayLabel(m.date)}</strong> · <strong>{formatTimeFr(m.time)}</strong>
@@ -73,21 +75,37 @@ export function MissionDetail({ m, onClose, onHeight, onEdit, onDone, onDelete }
           {m.status === 'active' && (
             <button type="button" className="qbtn" onClick={onDone}><UiIcon name="check" size={16} /> Terminer</button>
           )}
-          <button type="button" className="qbtn qbtn--danger" onClick={onDelete}><UiIcon name="trash" size={16} /> Supprimer</button>
+          <div className="morewrap">
+            <button type="button" className={`qbtn qbtn--icon${more ? ' is-on' : ''}`} aria-haspopup="menu" aria-expanded={more}
+              aria-label="Autres actions pour cette mission" onClick={() => setMore((v) => !v)}>
+              <UiIcon name="more" size={18} /> Plus
+            </button>
+            {more && (
+              <div className="popmenu" role="menu" aria-label="Autres actions">
+                <button type="button" role="menuitem" className="popmenu__item popmenu__item--danger" onClick={() => { setMore(false); onDelete(); }}>
+                  <UiIcon name="trash" size={16} /> Supprimer la mission
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </article>
     </Sheet>
   );
 }
 
-export function MissionRow({ m, onOpen }: { m: Mission; onOpen: () => void }) {
+export function MissionRow({ m, onOpen, state }: { m: Mission; onOpen: () => void; state?: ListTab }) {
   return (
     <li>
       <button type="button" className="row" onClick={onOpen}>
         <Badge m={m} size={30} />
         <span className="row__main">
           <strong className="row__title">{m.title}</strong>
-          <span className="row__place">{shortPlace(m)}</span>
+          <span className="row__place">
+            {state === 'past' && <span className="pill pill--past">Passée</span>}
+            {state === 'done' && <span className="pill pill--done">Terminée</span>}
+            {shortPlace(m)}
+          </span>
         </span>
         <span className="row__when">
           <span>{dayLabel(m.date)}</span>
@@ -98,32 +116,38 @@ export function MissionRow({ m, onOpen }: { m: Mission; onOpen: () => void }) {
   );
 }
 
-export function MissionList({ active, done, onClose, onOpen, onNew }: {
-  active: Mission[]; done: Mission[]; onClose: () => void; onOpen: (m: Mission) => void; onNew: () => void;
+export type ListTab = 'upcoming' | 'past' | 'done';
+
+export function MissionList({ upcoming, past, done, initialTab, onClose, onOpen, onNew }: {
+  upcoming: Mission[]; past: Mission[]; done: Mission[]; initialTab: ListTab;
+  onClose: () => void; onOpen: (m: Mission) => void; onNew: () => void;
 }) {
-  const [tab, setTab] = useState<'active' | 'done'>('active');
-  const items = tab === 'active' ? active : done;
+  const [tab, setTab] = useState<ListTab>(initialTab);
+  const tabs: { id: ListTab; label: string; items: Mission[]; empty: string }[] = [
+    { id: 'upcoming', label: 'À venir', items: upcoming, empty: 'Aucune mission à venir.' },
+    { id: 'past', label: 'Passées', items: past, empty: 'Aucun rendez-vous passé non terminé.' },
+    { id: 'done', label: 'Terminées', items: done, empty: 'Aucune mission terminée pour l’instant.' },
+  ];
+  const cur = tabs.find((t) => t.id === tab)!;
   return (
-    <Sheet onClose={onClose} label="Missions" className="sheet--list">
-      <h2 className="sheet__title">Missions</h2>
+    <Sheet onClose={onClose} label="Toutes les missions" className="sheet--list" head={<h2 className="sheet__title">Toutes les missions</h2>}>
       <div className="tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'active'} className={`tab${tab === 'active' ? ' is-on' : ''}`} onClick={() => setTab('active')}>
-          En cours <span className="tab__n">{active.length}</span>
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'done'} className={`tab${tab === 'done' ? ' is-on' : ''}`} onClick={() => setTab('done')}>
-          Terminées <span className="tab__n">{done.length}</span>
-        </button>
+        {tabs.map((t) => (
+          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`tab${tab === t.id ? ' is-on' : ''}`} onClick={() => setTab(t.id)}>
+            {t.label} <span className="tab__n">{t.items.length}</span>
+          </button>
+        ))}
       </div>
-      {items.length === 0 ? (
+      {cur.items.length === 0 ? (
         <div className="empty">
-          <p>{tab === 'active' ? 'Aucune mission en cours.' : 'Aucune mission terminée pour l’instant.'}</p>
-          {tab === 'active' && (
-            <button type="button" className="btn btn--primary btn--sm" onClick={onNew}><UiIcon name="plus" size={16} /> Créer une mission</button>
+          <p>{cur.empty}</p>
+          {tab === 'upcoming' && (
+            <button type="button" className="btn btn--primary btn--sm" onClick={onNew}><UiIcon name="plus" size={16} /> Nouvelle mission</button>
           )}
         </div>
       ) : (
-        <ul className="rows" data-testid={`list-${tab}`}>
-          {items.map((m) => <MissionRow key={m.id} m={m} onOpen={() => onOpen(m)} />)}
+        <ul className="rows" data-testid={`list-${tab === 'upcoming' ? 'active' : tab}`}>
+          {cur.items.map((m) => <MissionRow key={m.id} m={m} onOpen={() => onOpen(m)} state={tab} />)}
         </ul>
       )}
     </Sheet>
@@ -132,8 +156,7 @@ export function MissionList({ active, done, onClose, onOpen, onNew }: {
 
 export function GroupList({ missions, onClose, onOpen }: { missions: Mission[]; onClose: () => void; onOpen: (m: Mission) => void }) {
   return (
-    <Sheet onClose={onClose} label="Missions à cet endroit" className="sheet--list">
-      <h2 className="sheet__title">{missions.length} missions à cet endroit</h2>
+    <Sheet onClose={onClose} label="Missions à cet endroit" className="sheet--list" head={<h2 className="sheet__title">{missions.length} missions à cet endroit</h2>}>
       <p className="sheet__sub">{missions[0]?.place.label}</p>
       <ul className="rows" data-testid="group-list">
         {missions.map((m) => <MissionRow key={m.id} m={m} onOpen={() => onOpen(m)} />)}
@@ -142,8 +165,8 @@ export function GroupList({ missions, onClose, onOpen }: { missions: Mission[]; 
   );
 }
 
-export function Confirm({ title, text, confirm, onConfirm, onCancel }: {
-  title: string; text: string; confirm: string; onConfirm: () => void; onCancel: () => void;
+export function Confirm({ title, text, confirm, cancel = 'Annuler', onConfirm, onCancel }: {
+  title: string; text: string; confirm: string; cancel?: string; onConfirm: () => void; onCancel: () => void;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   useEffect(() => btn.current?.focus(), []);
@@ -153,7 +176,7 @@ export function Confirm({ title, text, confirm, onConfirm, onCancel }: {
         <h2 id="cf-t">{title}</h2>
         <p id="cf-d">{text}</p>
         <div className="confirm__actions">
-          <button ref={btn} type="button" className="btn btn--ghost" onClick={onCancel}>Annuler</button>
+          <button ref={btn} type="button" className="btn btn--ghost" onClick={onCancel}>{cancel}</button>
           <button type="button" className="btn btn--danger" onClick={onConfirm}>{confirm}</button>
         </div>
       </div>

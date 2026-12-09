@@ -3,7 +3,7 @@ import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { buildStyle, FIRST_LABEL_LAYER, mixPalette, type Palette } from '../lib/mapStyle';
-import { lightNow, MERC_MAX_LAT, nightness, onLightChange, shadeImage, sunAltitude } from '../lib/sun';
+import { lightNow, MERC_MAX_LAT, nightness, onLightChange, shadeImage, sunAltitude, themeMode } from '../lib/sun';
 import { homeBounds, homeCenter, MAP_STYLE_URL } from '../lib/config';
 import { iconSvg } from '../lib/icons';
 import { categoryOf, type Mission } from '../lib/types';
@@ -14,6 +14,8 @@ export interface MapHandle {
   /** Centre la carte sur la mission en laissant `bottomPx` libres en bas (fiche). */
   focus: (m: Mission, bottomPx: number, topPx?: number) => void;
   recenter: () => void;
+  /** Revient à la vue mondiale (globe) au-dessus du centre actuel. */
+  globe: () => void;
   /**
    * Trajet continu jusqu'au repère (globe → quartier). Le lieu est cadré au-dessus de la zone
    * `bottomPx` où la fiche va remonter. `arrived` est appelé à l'arrivée, `aborted` si l'utilisateur
@@ -42,7 +44,9 @@ const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)
  */
 function themeAt(lng: number, lat: number, zoom: number) {
   const w = Math.min(1, Math.max(0, (zoom - 3) / 2));
-  const t = w * nightness(sunAltitude(lat, lng));
+  const m = themeMode();
+  const local = m === 'day' ? 0 : m === 'night' ? 1 : nightness(sunAltitude(lat, lng));
+  const t = w * local;
   return Math.round(t * 50) / 50; // pas de 2 % : évite des mises à jour inutiles
 }
 
@@ -147,6 +151,12 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         duration: Math.min(5600, Math.max(900, 900 + Math.abs(zoom - map.getZoom()) * 320)), maxDuration: 8000,
         easing: (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2),
       });
+    },
+    globe() {
+      const map = mapRef.current;
+      if (!map) return;
+      const c = map.getCenter();
+      map.flyTo({ center: [c.lng, Math.max(-50, Math.min(55, c.lat))], zoom: 1.25, duration: reduceMotion() ? 0 : 2200, essential: true });
     },
     recenter() {
       mapRef.current?.fitBounds(homeBounds(), { padding: homePadding(), duration: reduceMotion() ? 0 : 900 });

@@ -112,3 +112,21 @@ export function shadeImage(at: Date, size = 256, maxAlpha = 0.72): string {
   ctx.putImageData(img, 0, 0);
   return c.toDataURL('image/png');
 }
+
+/** Ambiance de la carte choisie dans le menu : automatique (Soleil réel), jour ou nuit. */
+export type ThemeMode = 'auto' | 'day' | 'night';
+const MODE_KEY = 'repere:themeMode';
+let mode: ThemeMode = (() => {
+  try {
+    const v = localStorage.getItem(MODE_KEY);
+    return v === 'day' || v === 'night' ? v : 'auto';
+  } catch {
+    return 'auto';
+  }
+})();
+export const themeMode = () => mode;
+export function setThemeMode(m: ThemeMode) {
+  mode = m;
+  try { localStorage.setItem(MODE_KEY, m); } catch { /* ignore */ }
+  listeners.forEach((f) => f());
+}

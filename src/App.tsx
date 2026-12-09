@@ -2,7 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { isSimulated, lightNow, onLightChange } from './lib/sun';
 import { MapView, type MapHandle } from './components/MapView';
 import { MissionForm } from './components/MissionForm';
-import { Confirm, GroupList, MissionDetail, MissionList } from './components/Sheets';
+import { Confirm, GroupList, MissionDetail, MissionList, type ListTab } from './components/Sheets';
+import { OptionsMenu } from './components/OptionsMenu';
 import { UiIcon } from './components/Icon';
 import { Upcoming } from './components/Upcoming';
 import { deviceTimeZone, todayLocal, wallTimeToIso } from './lib/time';
@@ -13,7 +14,8 @@ type View =
   | { kind: 'none' }
   | { kind: 'detail'; id: string }
   | { kind: 'flying'; id: string }
-  | { kind: 'list' }
+  | { kind: 'list'; tab?: ListTab }
+  | { kind: 'menu' }
   | { kind: 'group'; ids: string[] }
   | { kind: 'form'; editId: string | null };
 
@@ -79,6 +81,36 @@ export default function App() {
     return () => window.clearInterval(t);
   }, []);
   useEffect(() => setPeek(false), [view.kind]);
+
+  // ---- Retour Android / navigateur : ferme d'abord la vue au premier plan ----
+  const formGuard = useRef<(() => boolean) | null>(null); // false = le formulaire garde la main (saisie à confirmer)
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const pushed = useRef(false);
+  useEffect(() => {
+    const open = view.kind !== 'none' && view.kind !== 'flying';
+    if (open && !pushed.current) {
+      history.pushState({ repere: 'vue' }, '');
+      pushed.current = true;
+    } else if (!open && pushed.current) {
+      pushed.current = false;
+      if (history.state?.repere === 'vue') history.back();
+    }
+  }, [view.kind]);
+  useEffect(() => {
+    const onPop = () => {
+      if (!pushed.current) return;
+      const v = viewRef.current;
+      if (v.kind === 'form' && formGuard.current && !formGuard.current()) {
+        history.pushState({ repere: 'vue' }, ''); // saisie en cours : on reste, le formulaire demande confirmation
+        return;
+      }
+      pushed.current = false;
+      setView(v.kind === 'form' && v.editId ? { kind: 'detail', id: v.editId } : { kind: 'none' });
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   useEffect(() => {
     loadMissions()
@@ -173,9 +205,10 @@ export default function App() {
     }
   }
 
-  async function handleSave(m: Mission) {
+  async function handleSave(m: Mission, isNew: boolean) {
     await persist(m);
-    openDetail(m);
+    setToast(isNew ? 'Mission enregistrée' : 'Modifications enregistrées');
+    flyTo(m); // le formulaire se ferme, la carte rejoint le lieu, puis la fiche s'ouvre
   }
 
   async function handleDone(m: Mission) {
@@ -209,12 +242,12 @@ export default function App() {
 
   return (
     <div className="app" style={{ ['--dock' as string]: `${dockH}px` }}>
-      <MapView ref={mapRef} missions={onMap} selectedId={selectedId} bottomInset={dockH} getTopInset={getTopInset} onSelect={onMarker}
+      <MapView ref={mapRef} missions={onMap} selectedId={selectedId} bottomInset={dockH + 92} getTopInset={getTopInset} onSelect={onMarker}
         onStatus={useCallback((s: { mapError: boolean }) => setMapError(s.mapError), [])} />
 
       <div className="topleft">
         <Upcoming ref={panelRef} missions={upcoming} collapsed={panelCollapsed} onToggle={togglePanel} today={today}
-          onOpen={flyTo} onSeeAll={() => setView({ kind: 'list' })} onNew={() => setView({ kind: 'form', editId: null })} />
+          onOpen={flyTo} onSeeAll={() => setView({ kind: 'list', tab: 'upcoming' })} />
         {sim && (
           <span className="status-chip status-chip--dev" role="status" data-testid="sim-chip">
             Lumière simulée · {sim}
@@ -228,35 +261,47 @@ export default function App() {
         )}
       </div>
 
+      <button type="button" className={`optbtn${view.kind === 'menu' ? ' is-on' : ''}`} aria-haspopup="dialog" aria-expanded={view.kind === 'menu'}
+        onClick={() => setView(view.kind === 'menu' ? { kind: 'none' } : { kind: 'menu' })}>
+        <UiIcon name="more" size={18} /><span>Options</span>
+      </button>
+
+      <div className={`mapctl${view.kind === 'none' ? '' : ' is-hidden'}`} role="group" aria-label="Commandes de la carte">
+        <button type="button" className="mapctl__btn" onClick={() => mapRef.current?.recenter()} aria-label="Recentrer sur Tours et Ballan-Miré">
+          <UiIcon name="target" size={18} /><span>Recentrer</span>
+        </button>
+        <button type="button" className="mapctl__btn" onClick={() => mapRef.current?.globe()} aria-label="Revenir au globe">
+          <UiIcon name="globe" size={18} /><span>Globe</span>
+        </button>
+      </div>
+
+      <nav className={`dock${view.kind === 'none' ? '' : ' dock--under'}`} aria-label="Action principale">
+        <button type="button" className="cta" onClick={() => setView({ kind: 'form', editId: null })}>
+          <UiIcon name="plus" size={20} /><span>Nouvelle mission</span>
+        </button>
+      </nav>
+
       {detailOpen && selected && (
         <MissionDetail key={selected.id} m={selected} onClose={() => setView({ kind: 'none' })} onHeight={onDetailHeight}
           onEdit={() => setView({ kind: 'form', editId: selected.id })}
           onDone={() => handleDone(selected)} onDelete={() => setConfirmDel(selected)} />
       )}
       {view.kind === 'list' && (
-        <MissionList active={active} done={done} onClose={() => setView({ kind: 'none' })} onOpen={flyTo}
-          onNew={() => setView({ kind: 'form', editId: null })} />
+        <MissionList upcoming={upcoming} past={active.filter((m) => m.startsAt < nowIso).reverse()} done={done} initialTab={view.tab ?? 'upcoming'}
+          onClose={() => setView({ kind: 'none' })} onOpen={flyTo} onNew={() => setView({ kind: 'form', editId: null })} />
+      )}
+      {view.kind === 'menu' && (
+        <OptionsMenu onClose={() => setView({ kind: 'none' })}
+          onAll={() => setView({ kind: 'list', tab: 'upcoming' })} onHistory={() => setView({ kind: 'list', tab: 'done' })} />
       )}
       {view.kind === 'group' && (
         <GroupList missions={groupMissions} onClose={() => setView({ kind: 'none' })} onOpen={flyTo} />
       )}
 
-      <nav className={`dock${view.kind === 'none' ? '' : ' dock--under'}`} aria-label="Commandes">
-        <button type="button" className={`fab fab--sm${view.kind === 'list' ? ' is-on' : ''}`} title="Toutes les missions"
-          aria-label={`Missions${active.length ? ` (${active.length})` : ''}`}
-          onClick={() => setView(view.kind === 'list' ? { kind: 'none' } : { kind: 'list' })}>
-          <UiIcon name="list" size={19} />
-        </button>
-        <button type="button" className="fab fab--sm" title="Recentrer sur Tours et Ballan-Miré" aria-label="Recentrer" onClick={() => mapRef.current?.recenter()}>
-          <UiIcon name="target" size={19} />
-        </button>
-        <button type="button" className="fab fab--main" title="Nouvelle mission" aria-label="Nouvelle mission" onClick={() => setView({ kind: 'form', editId: null })}>
-          <UiIcon name="plus" size={24} />
-        </button>
-      </nav>
 
       {view.kind === 'form' && (
-        <MissionForm key={view.editId ?? 'new'} initial={editing} onCancel={() => setView(editing ? { kind: 'detail', id: editing.id } : { kind: 'none' })} onSave={handleSave} />
+        <MissionForm key={view.editId ?? 'new'} initial={editing} guard={formGuard}
+          onCancel={() => setView(editing ? { kind: 'detail', id: editing.id } : { kind: 'none' })} onSave={handleSave} />
       )}
 
       {confirmDel && (

@@ -11,23 +11,26 @@ interface Props {
   onToggle: () => void;
   onOpen: (m: Mission) => void;
   onSeeAll: () => void;
-  onNew: () => void;
   today: string;
 }
 
 const MAX = 2;
 
-/** Panneau « Missions à venir », en haut à gauche : étroit, repliable, la carte reste dominante. */
+/**
+ * Bandeau « Missions à venir » (haut gauche). Replié, il garde son titre et la prochaine échéance.
+ * « Toutes les missions » est toujours présent : à venir, passées et terminées.
+ */
 export const Upcoming = forwardRef<HTMLElement, Props>(function Upcoming(
-  { missions, collapsed, onToggle, onOpen, onSeeAll, onNew, today }, ref,
+  { missions, collapsed, onToggle, onOpen, onSeeAll, today }, ref,
 ) {
   const next = missions[0];
   return (
     <section ref={ref} className={`up${collapsed ? ' up--closed' : ''}`} aria-label="Missions à venir" data-testid="upcoming">
-      <button type="button" className="up__head" onClick={onToggle} aria-expanded={!collapsed}>
+      <button type="button" className="up__head" onClick={onToggle} aria-expanded={!collapsed}
+        aria-label={`Missions à venir (${missions.length}) — ${collapsed ? 'déplier' : 'replier'}`}>
         <span className="up__title">
           Missions à venir
-          {collapsed && next && <small className="up__peek">{dayLabel(next.date, today)} · {formatTimeFr(next.time)}</small>}
+          {collapsed && <small className="up__peek">{next ? `${dayLabel(next.date, today)} · ${formatTimeFr(next.time)}` : 'Aucune'}</small>}
         </span>
         <span className="up__count">{missions.length}</span>
         <span className={`up__chev${collapsed ? '' : ' is-open'}`} aria-hidden="true"><UiIcon name="chevron" size={14} /></span>
@@ -36,10 +39,7 @@ export const Upcoming = forwardRef<HTMLElement, Props>(function Upcoming(
       {!collapsed && (
         <div className="up__body">
           {missions.length === 0 ? (
-            <div className="up__empty">
-              <p>Aucune mission à venir</p>
-              <button type="button" className="up__new" onClick={onNew}><UiIcon name="plus" size={14} /> Créer une mission</button>
-            </div>
+            <p className="up__empty">Aucune mission à venir</p>
           ) : (
             <ol className="up__list">
               {missions.slice(0, MAX).map((m, i) => (
@@ -55,9 +55,9 @@ export const Upcoming = forwardRef<HTMLElement, Props>(function Upcoming(
               ))}
             </ol>
           )}
-          {missions.length > MAX && (
-            <button type="button" className="up__all" onClick={onSeeAll}>Voir tout ({missions.length})</button>
-          )}
+          <button type="button" className="up__all" onClick={onSeeAll}>
+            <span>Toutes les missions</span><UiIcon name="arrow" size={14} />
+          </button>
         </div>
       )}
     </section>
