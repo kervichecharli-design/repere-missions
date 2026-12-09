@@ -7,7 +7,7 @@
 export type Category = 'rdv' | 'sortie' | 'sport' | 'photo' | 'autre';
 export type IconId =
   | 'calendar' | 'scissors' | 'glass' | 'run' | 'camera' | 'star'
-  | 'heart' | 'music' | 'food' | 'medical' | 'cart' | 'flag';
+  | 'heart' | 'music' | 'food' | 'medical' | 'cart' | 'flag' | 'envelope';
 export type Precision = 'commune' | 'adresse';
 export type Status = 'active' | 'done';
 
@@ -44,11 +44,12 @@ export interface Mission {
 }
 
 export const CATEGORIES: { id: Category; label: string; icon: IconId; color: string }[] = [
-  { id: 'rdv', label: 'Rendez-vous', icon: 'calendar', color: '#3fa7ff' },
-  { id: 'sortie', label: 'Sortie', icon: 'glass', color: '#b77dff' },
-  { id: 'sport', label: 'Sport', icon: 'run', color: '#2fc98a' },
-  { id: 'photo', label: 'Photo', icon: 'camera', color: '#ffb02e' },
-  { id: 'autre', label: 'Autre', icon: 'star', color: '#9aa9bf' },
+  // Couleurs pastel : fond des pastilles illustrées, lisibles sur la carte de jour comme de nuit.
+  { id: 'rdv', label: 'Rendez-vous', icon: 'scissors', color: '#9fd0ff' },
+  { id: 'sortie', label: 'Sortie', icon: 'glass', color: '#cbb8ff' },
+  { id: 'sport', label: 'Sport', icon: 'run', color: '#9fe6c4' },
+  { id: 'photo', label: 'Photo', icon: 'camera', color: '#ffd98f' },
+  { id: 'autre', label: 'Autre', icon: 'envelope', color: '#ffc4b0' },
 ];
 
 export const categoryOf = (c: Category) => CATEGORIES.find((x) => x.id === c) ?? CATEGORIES[4];

@@ -1,6 +1,6 @@
 import type * as GeoJSON from 'geojson';
 import type { StyleSpecification, ExpressionSpecification, LayerSpecification } from 'maplibre-gl';
-import { GLYPHS_URL, TILEJSON_URL } from './config';
+import { DEM_ATTRIBUTION, DEM_URL, GLYPHS_URL, RELIEF, TILEJSON_URL } from './config';
 
 /**
  * Style cartographique « Repère », 3e version : deux palettes (jour, nuit) de même hiérarchie.
@@ -14,90 +14,96 @@ import { GLYPHS_URL, TILEJSON_URL } from './config';
  */
 
 /**
- * Jour « papier froid » : gris très clair, eau bleu-gris, végétation à peine teintée, routes blanches fines
+ * Jour « lin pastel » : gris clair à peine lilas, eau bleu pastel, parcs menthe, routes blanches fines
  * sans liseré jaune. La hiérarchie vient du ton et de l'épaisseur, pas de la couleur.
  */
 export type Palette = Record<
   | 'land' | 'landShade' | 'urban' | 'urbanEdge' | 'ocean' | 'water' | 'coast' | 'river' | 'waterLabel' | 'sage' | 'forest' | 'sand' | 'ice'
   | 'building' | 'buildingEdge' | 'path' | 'rail' | 'minor' | 'minorCase' | 'major' | 'majorCase' | 'motorway' | 'motorwayCase'
-  | 'minorLow' | 'majorLow' | 'motorwayLow' | 'shieldText' | 'label' | 'labelSoft' | 'labelFaint' | 'halo' | 'boundary' | 'grid' | 'oceanDeep', string>;
+  | 'minorLow' | 'majorLow' | 'motorwayLow' | 'shieldText' | 'label' | 'labelSoft' | 'labelFaint' | 'halo' | 'boundary' | 'grid' | 'oceanDeep' | 'buildingTop' | 'hillShadow' | 'hillHighlight', string>;
 
 export const DAY: Palette = {
-  land: '#eceef1',
-  landShade: '#e7eaee',
-  urban: '#e4e7eb',
-  urbanEdge: '#d9dde3',
-  ocean: '#bccddc',
-  water: '#c3d3e1',
-  coast: '#9fb6ca',
-  river: '#a2bbd0',
-  waterLabel: '#5a7591',
-  sage: '#dde6db',
-  forest: '#d3dfd0',
-  sand: '#ebe6da',
-  ice: '#f8f9fb',
-  building: '#dfe3e9',
-  buildingEdge: '#cfd5de',
-  path: '#c2c8d0',
-  rail: '#b9c0ca',
+  land: '#f1f0f4',
+  landShade: '#eceaf0',
+  urban: '#ebe9ef',
+  urbanEdge: '#e0dde7',
+  ocean: '#b9d3e8',
+  water: '#c2dbee',
+  coast: '#9cbcd8',
+  river: '#9ec3e2',
+  waterLabel: '#4f7397',
+  sage: '#dcecdf',
+  forest: '#d0e5d4',
+  sand: '#f2ebdf',
+  ice: '#fafbfd',
+  building: '#e4e1ec',
+  buildingEdge: '#d3cfdd',
+  path: '#c6c3d0',
+  rail: '#bdb9c8',
   minor: '#ffffff',
-  minorCase: '#dfe3e8',
+  minorCase: '#e2dfe8',
   major: '#ffffff',
-  majorCase: '#cdd3db',
-  motorway: '#fbfbfc',
-  motorwayCase: '#bcc4cf',
-  minorLow: '#d6dbe1',
-  majorLow: '#c9d0d9',
-  motorwayLow: '#b9c1cc',
+  majorCase: '#d2cedb',
+  motorway: '#fffaf7',
+  motorwayCase: '#e6d3cc',
+  minorLow: '#dad7e1',
+  majorLow: '#cdc9d6',
+  motorwayLow: '#dcc6bf',
   shieldText: '#55606f',
-  label: '#252e3d',
-  labelSoft: '#5f6a7c',
-  labelFaint: '#8a94a4',
-  halo: '#eef0f3',
-  boundary: '#a9b1c2',
-  grid: '#9fb0c4',
-  oceanDeep: '#a4b9cc',
+  label: '#2a2840',
+  labelSoft: '#635f78',
+  labelFaint: '#8e8aa0',
+  halo: '#f3f2f6',
+  boundary: '#b0a9c4',
+  grid: '#a9b5cc',
+  oceanDeep: '#a5c2db',
+  buildingTop: '#ebe8f3',
+  hillShadow: '#7d7699',
+  hillHighlight: '#ffffff',
 };
 
 /**
- * Nuit « encre » (esprit Minimo Night) : terrain bleu-noir, eau plus profonde soulignée d'un trait bleu,
+ * Nuit « encre violette » (esprit Minimo Night) : terrain bleu-violet très sombre, eau plus profonde soulignée d'un trait bleu,
  * routes en lignes fines à peine plus claires, libellés pâles et calmes.
  */
 export const NIGHT: Palette = {
-  land: '#111827',
-  landShade: '#111827',
-  urban: '#141c2d',
-  urbanEdge: '#182236',
-  ocean: '#080d18',
-  water: '#090f1c',
-  coast: '#2a4a7a',
-  river: '#2f5690',
-  waterLabel: '#6d8fbf',
-  sage: '#121d26',
-  forest: '#121c25',
-  sand: '#151c2a',
-  ice: '#1c2536',
-  building: '#19223a',
-  buildingEdge: '#202b46',
-  path: '#2a3550',
-  rail: '#2c3752',
-  minor: '#232e45',
-  minorCase: '#111827',
-  major: '#34425f',
-  majorCase: '#111827',
-  motorway: '#43537a',
-  motorwayCase: '#111827',
-  minorLow: '#1f2940',
-  majorLow: '#2e3b56',
-  motorwayLow: '#3d4c70',
+  land: '#131628',
+  landShade: '#131628',
+  urban: '#171a2f',
+  urbanEdge: '#1c2036',
+  ocean: '#0a0c1c',
+  water: '#0b0e20',
+  coast: '#3a4f8c',
+  river: '#4a63b0',
+  waterLabel: '#8597d6',
+  sage: '#141d2a',
+  forest: '#131c28',
+  sand: '#191b2c',
+  ice: '#20243a',
+  building: '#1f2340',
+  buildingEdge: '#2a2f52',
+  path: '#2d3150',
+  rail: '#2f3352',
+  minor: '#262a46',
+  minorCase: '#131628',
+  major: '#383e62',
+  majorCase: '#131628',
+  motorway: '#4d4a74',
+  motorwayCase: '#131628',
+  minorLow: '#22263f',
+  majorLow: '#333858',
+  motorwayLow: '#48466e',
   shieldText: '#c9d2e3',
-  label: '#d9e0ec',
-  labelSoft: '#8a96ad',
-  labelFaint: '#64708a',
-  halo: '#0d1320',
-  boundary: '#3b4566',
-  grid: '#4a6a9c',
-  oceanDeep: '#070b16',
+  label: '#e3e1f0',
+  labelSoft: '#9a98b8',
+  labelFaint: '#6e6c8c',
+  halo: '#0f1222',
+  boundary: '#45436c',
+  grid: '#5a6aa8',
+  oceanDeep: '#080a18',
+  buildingTop: '#272c4e',
+  hillShadow: '#04050c',
+  hillHighlight: '#3d4378',
 };
 
 function parse(c: string): [number, number, number] {
@@ -195,12 +201,18 @@ const globeText = (P: Palette, color: string, w: number) => ({
 /** Nom de la couche au-dessus de laquelle se pose l'ombre jour/nuit mondiale (sous les libellés). */
 export const FIRST_LABEL_LAYER = 'water-name';
 
-export function buildStyle(P: Palette = DAY): StyleSpecification {
+export function buildStyle(P: Palette = DAY, relief = RELIEF): StyleSpecification {
   return {
     version: 8,
     name: 'Repère',
     glyphs: GLYPHS_URL,
-    sources: { omt: { type: 'vector', url: TILEJSON_URL }, graticule: { type: 'geojson', data: graticule() } },
+    sources: {
+      omt: { type: 'vector', url: TILEJSON_URL },
+      graticule: { type: 'geojson', data: graticule() },
+      ...(relief ? {
+        dem: { type: 'raster-dem', tiles: [DEM_URL], encoding: 'terrarium', tileSize: 256, maxzoom: 12, attribution: DEM_ATTRIBUTION },
+      } : {}),
+    } as StyleSpecification['sources'],
     transition: { duration: 900, delay: 0 },
     // Globe à l'échelle mondiale ; MapLibre repasse seul en projection plane en s'approchant du sol.
     projection: { type: 'globe' },
@@ -254,6 +266,18 @@ export function buildStyle(P: Palette = DAY): StyleSpecification {
         paint: { 'fill-color': P.sage, 'fill-opacity': 0.65 },
       },
 
+      ...(relief ? [{
+        // Relief ombré : visible sur le globe (grands massifs) puis de plus en plus discret en ville.
+        id: 'hillshade', type: 'hillshade', source: 'dem',
+        paint: {
+          'hillshade-shadow-color': P.hillShadow,
+          'hillshade-highlight-color': P.hillHighlight,
+          'hillshade-accent-color': P.hillShadow,
+          'hillshade-exaggeration': lin(0, 0.9, 3, 0.75, 6, 0.5, 11, 0.3, 14, 0),
+          'hillshade-illumination-direction': 315,
+        },
+      } as LayerSpecification] : []),
+
       // ---- Eau : mers un peu plus profondes que lacs et fleuves ----
       {
         id: 'water-ocean', type: 'fill', source: 'omt', 'source-layer': 'water',
@@ -299,7 +323,7 @@ export function buildStyle(P: Palette = DAY): StyleSpecification {
         paint: {
           'fill-color': P.building,
           'fill-outline-color': P.buildingEdge,
-          'fill-opacity': lin(13.5, 0, 15, 1),
+          'fill-opacity': lin(13.5, 0, 14.5, 1),
         },
       },
 
@@ -321,6 +345,19 @@ export function buildStyle(P: Palette = DAY): StyleSpecification {
         paint: { 'line-color': P.rail, 'line-width': z(11, 0.5, 16, 1.2, 18, 2), 'line-dasharray': [3, 2] },
       },
       ...roadLayers(P),
+
+      // ---- Bâtiments en volume (hauteurs OSM, souvent estimées : volume discret, pas d'effet maquette) ----
+      {
+        id: 'building-3d', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 15,
+        filter: ['!=', ['get', 'hide_3d'], true],
+        paint: {
+          'fill-extrusion-color': P.buildingTop,
+          'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 15, 0, 16, ['*', 0.75, ['coalesce', ['get', 'render_height'], 6]]],
+          'fill-extrusion-base': ['interpolate', ['linear'], ['zoom'], 15, 0, 16, ['coalesce', ['get', 'render_min_height'], 0]],
+          'fill-extrusion-opacity': 0.78,
+          'fill-extrusion-vertical-gradient': true,
+        },
+      },
 
       // ---- Frontières ----
       {

@@ -1,4 +1,4 @@
-import { iconSvg } from '../lib/icons';
+import { iconSvg, illusSvg } from '../lib/icons';
 import type { IconId } from '../lib/types';
 
 /** Pictogramme statique (contenu SVG fixe défini dans le code, jamais saisi par l'utilisateur). */
@@ -28,6 +28,8 @@ const UI: Record<string, string> = {
   auto: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17A8.5 8.5 0 0 0 12 3.5z" fill="currentColor"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.1"/>',
   history: '<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 4v4.5h4.5M12 8v4.5l3 1.8"/>',
+  tilt: '<path d="M3 17 8 8h8l5 9z"/><path d="M8 8V4.5M16 8V4.5"/>',
+  flat: '<rect x="4" y="6" width="16" height="12" rx="1.5"/><path d="M4 12h16M12 6v12"/>',
   quote: '<path d="M6 17c-1.5-1-2-2.5-2-4.5C4 9 6 7 9 6.5M15 17c-1.5-1-2-2.5-2-4.5 0-3.5 2-5.5 5-6"/>',
 };
 export function UiIcon({ name, size = 20 }: { name: keyof typeof UI | string; size?: number }) {
@@ -38,5 +40,13 @@ export function UiIcon({ name, size = 20 }: { name: keyof typeof UI | string; si
         __html: `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${size <= 16 ? 2.2 : 1.9}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${UI[name] ?? ''}</svg>`,
       }}
     />
+  );
+}
+
+/** Pastille pastel illustrée (même dessin que la balise sur la carte). */
+export function Illus({ id, color, size = 40, className = '' }: { id: IconId; color: string; size?: number; className?: string }) {
+  return (
+    <span className={`illus ${className}`} style={{ ['--c' as string]: color, width: size, height: size }}
+      dangerouslySetInnerHTML={{ __html: illusSvg(id, Math.round(size * 0.74)) }} />
   );
 }

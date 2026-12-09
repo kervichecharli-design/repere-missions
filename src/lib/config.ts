@@ -28,3 +28,14 @@ export function homeCenter(): [number, number] {
   const [[w, s], [e, n]] = homeBounds();
   return [(w + e) / 2, (s + n) / 2];
 }
+
+/**
+ * Relief (altitudes) : Terrain Tiles de Tilezen hébergées par AWS Open Data (format « terrarium »),
+ * gratuites, sans clé. Elles servent au relief ombré ; les hauteurs des bâtiments viennent d'OpenFreeMap.
+ */
+export const DEM_URL: string = env.VITE_DEM_URL || 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+export const DEM_ATTRIBUTION =
+  '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank">Relief : Tilezen (SRTM, GMTED, ETOPO1…)</a>';
+/** Relief actif par défaut ; `?relief=0` le coupe (comparaison, appareil lent). */
+export const RELIEF: boolean =
+  env.VITE_RELIEF !== '0' && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('relief') === '0');

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type MutableRefObject } from 'react';
 import { Confirm } from './Sheets';
 import { AddressSearch } from './AddressSearch';
-import { Icon, UiIcon } from './Icon';
+import { Icon, Illus, UiIcon } from './Icon';
 import { ICON_IDS, ICONS } from '../lib/icons';
 import { CATEGORIES, categoryOf, type Category, type IconId, type Mission, type MissionPlace } from '../lib/types';
 import { deviceTimeZone, formatDateFr, formatTimeFr, todayLocal, wallTimeToIso } from '../lib/time';
@@ -151,7 +151,7 @@ export function MissionForm({ initial, onCancel, onSave, guard }: Props) {
                   aria-label={ICONS[id].label} title={ICONS[id].label}
                   style={{ ['--c' as string]: categoryOf(category).color }}
                   onClick={() => { setIcon(id); setIconTouched(true); }}>
-                  <Icon id={id} size={18} />
+                  <Illus id={id} color={categoryOf(category).color} size={30} />
                 </button>
               ))}
             </div>

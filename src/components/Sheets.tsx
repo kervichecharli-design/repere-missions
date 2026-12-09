@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Icon, UiIcon } from './Icon';
+import { Illus, UiIcon } from './Icon';
 import { categoryOf, type Mission } from '../lib/types';
 import { dayLabel, formatDateFr, formatTimeFr, relativeFr } from '../lib/time';
 import { isDemo } from '../lib/demo';
@@ -39,9 +39,7 @@ export function Sheet({ children, onClose, onHeight, label, className = '', head
 export function Badge({ m, size = 44 }: { m: Mission; size?: number }) {
   const c = categoryOf(m.category);
   return (
-    <span className={`badge${m.status === 'done' ? ' badge--done' : ''}`} style={{ ['--c' as string]: c.color, width: size, height: size }}>
-      <Icon id={m.icon} size={Math.round(size * 0.52)} />
-    </span>
+    <Illus id={m.icon} color={c.color} size={size} className={m.status === 'done' ? 'illus--done' : ''} />
   );
 }
 
@@ -65,12 +63,20 @@ export function MissionDetail({ m, onClose, onHeight, onEdit, onDone, onDelete }
       }>
       <article className="invite" data-testid="mission-detail" style={{ ['--c' as string]: c.color }}>
         <div className="invite__body">
-          <h2 className="invite__title">{m.title}</h2>
-          <p className="invite__when" data-testid="detail-when">
-            <span className="invite__day">{dayLabel(m.date)}</span>
-            <span className="invite__hour">{formatTimeFr(m.time)}</span>
-            <span className="invite__date">{formatDateFr(m.date)}</span>
-          </p>
+          <div className="invite__top">
+            <div>
+              <h2 className="invite__title">{m.title}</h2>
+              <p className="invite__when" data-testid="detail-when">
+                <span className="invite__day">{dayLabel(m.date)}</span>
+                <span className="invite__hour">{formatTimeFr(m.time)}</span>
+                <span className="invite__date">{formatDateFr(m.date)}</span>
+              </p>
+            </div>
+            {/* Le « timbre » de l'invitation : même illustration que la balise sur la carte. */}
+            <span className="invite__stamp" style={{ ['--c' as string]: c.color }} aria-hidden="true">
+              <Illus id={m.icon} color={c.color} size={46} />
+            </span>
+          </div>
           <p className="invite__place">
             <UiIcon name="pin" size={15} />
             <span>
@@ -80,7 +86,7 @@ export function MissionDetail({ m, onClose, onHeight, onEdit, onDone, onDelete }
           </p>
           {m.note && (
             <blockquote className="invite__note" data-testid="detail-note">
-              <span className="invite__quote" aria-hidden="true">“</span>{m.note}
+              <span className="invite__from">Le petit mot</span>{m.note}
             </blockquote>
           )}
           {demo && <p className="invite__demo">Mission d’exemple : elle n’est pas enregistrée avec vos missions.</p>}

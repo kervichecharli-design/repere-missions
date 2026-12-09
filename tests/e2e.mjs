@@ -105,7 +105,7 @@ const geom = await page.evaluate(() => {
   const pin = document.querySelector('.pin--sel').getBoundingClientRect();
   const sheet = document.querySelector('.sheet').getBoundingClientRect();
   const s = window.__map.project([0.605767, 47.334684]);
-  return { pinBottom: Math.round(pin.bottom), pinTop: Math.round(pin.top), sheetTop: Math.round(sheet.top), pointY: Math.round(s.y), icon: document.querySelector('.pin--sel').innerHTML.includes('M8.6 8.4') };
+  return { pinBottom: Math.round(pin.bottom), pinTop: Math.round(pin.top), sheetTop: Math.round(sheet.top), pointY: Math.round(s.y), icon: document.querySelector('.pin--sel').innerHTML.includes('M14.2 14.6') };
 });
 log('géométrie', JSON.stringify(geom));
 ok(geom.pinBottom < geom.sheetTop && geom.pinTop > 50, 'Le repère sélectionné est visible au-dessus de la fiche');

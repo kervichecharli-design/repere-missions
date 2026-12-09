@@ -39,6 +39,7 @@ export default function App() {
   const [online, setOnline] = useState(navigator.onLine);
   const [mapError, setMapError] = useState(false);
   const [toast, setToast] = useState('');
+  const [tilted, setTilted] = useState(false);
   const [dockH, setDockH] = useState(8);
   const mapRef = useRef<MapHandle>(null);
   const pendingFocus = useRef<string | null>(null);
@@ -155,14 +156,22 @@ export default function App() {
   }, []);
 
   /** Trajet continu vers la mission (globe → quartier), puis la fiche remonte. */
-  const SHEET_GUESS = 300; // hauteur approximative de la fiche, pour cadrer le lieu au-dessus
+  const SHEET_GUESS = 330; // hauteur approximative de la fiche, pour cadrer le lieu au-dessus
   const flyTo = useCallback((m: Mission) => {
     const map = mapRef.current;
     if (!map) return openDetail(m);
     setView({ kind: 'flying', id: m.id });
     const top = (document.querySelector('.up')?.getBoundingClientRect().top ?? 10) + 52;
     map.fly(m, SHEET_GUESS + dockH, top,
-      () => openDetail(m),
+      () => {
+        // Arrivée : la balise fait un petit saut, puis la fiche remonte (tout de suite si mouvement réduit).
+        const pin = document.querySelector('.pin--sel');
+        const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        if (!pin || calm) return openDetail(m);
+        pin.classList.add('pin--land');
+        window.setTimeout(() => pin.classList.remove('pin--land'), 950);
+        window.setTimeout(() => { const v = viewRef.current; if (v.kind === 'flying' && v.id === m.id) openDetail(m); }, 260);
+      },
       () => setView((v) => (v.kind === 'flying' ? { kind: 'none' } : v)));
   }, [openDetail, dockH]);
 
@@ -230,11 +239,11 @@ export default function App() {
   return (
     <div className="app" style={{ ['--dock' as string]: `${dockH}px` }}>
       <MapView ref={mapRef} missions={onMap} selectedId={selectedId} nextId={upcoming[0]?.id ?? null} bottomInset={dockH + 92} getTopInset={getTopInset} onSelect={onMarker}
-        onStatus={useCallback((s: { mapError: boolean }) => setMapError(s.mapError), [])} />
+        onStatus={useCallback((s: { mapError: boolean }) => setMapError(s.mapError), [])} onTilt={setTilted} />
 
       <div className="topleft">
         <Upcoming ref={panelRef} missions={upcoming} collapsed={panelCollapsed} onToggle={togglePanel} today={today}
-          onOpen={flyTo} onSeeAll={() => setView({ kind: 'list', tab: 'upcoming' })} />
+          onOpen={flyTo} onSeeAll={() => setView({ kind: 'list', tab: 'upcoming' })} onNew={() => setView({ kind: 'form', editId: null })} />
         {sim && (
           <span className="status-chip status-chip--dev" role="status" data-testid="sim-chip">
             <UiIcon name="auto" size={14} /> Lumière simulée · {sim}
@@ -256,6 +265,10 @@ export default function App() {
       <div className={`mapctl${view.kind === 'none' ? '' : ' is-hidden'}`} role="group" aria-label="Commandes de la carte">
         <button type="button" className="mapctl__btn" onClick={() => mapRef.current?.recenter()} aria-label="Recentrer sur Tours et Ballan-Miré">
           <UiIcon name="target" size={18} /><span>Recentrer</span>
+        </button>
+        <button type="button" className={`mapctl__btn${tilted ? ' is-on' : ''}`} onClick={() => mapRef.current?.toggleTilt()} aria-pressed={tilted}
+          aria-label={tilted ? 'Revenir à la vue à plat' : 'Incliner la vue (bâtiments en volume)'}>
+          <UiIcon name={tilted ? 'flat' : 'tilt'} size={18} /><span>{tilted ? 'À plat' : '3D'}</span>
         </button>
         <button type="button" className="mapctl__btn" onClick={() => mapRef.current?.globe()} aria-label="Revenir au globe">
           <UiIcon name="globe" size={18} /><span>Globe</span>

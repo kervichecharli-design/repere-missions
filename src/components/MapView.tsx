@@ -5,7 +5,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { buildStyle, FIRST_LABEL_LAYER, mixPalette, type Palette } from '../lib/mapStyle';
 import { lightNow, MERC_MAX_LAT, nightness, onLightChange, shadeImage, sunAltitude, themeMode } from '../lib/sun';
 import { homeBounds, homeCenter, MAP_STYLE_URL } from '../lib/config';
-import { iconSvg } from '../lib/icons';
+import { illusSvg } from '../lib/icons';
 import { categoryOf, type Mission } from '../lib/types';
 
 maplibregl.setWorkerUrl(workerUrl);
@@ -23,6 +23,8 @@ export interface MapHandle {
    */
   fly: (m: Mission, bottomPx: number, topPx: number, arrived: () => void, aborted: () => void) => void;
   map: () => maplibregl.Map | null;
+  /** Bascule vue inclinée (bâtiments en volume) ↔ vue à plat. */
+  toggleTilt: () => void;
 }
 
 interface Props {
@@ -33,9 +35,15 @@ interface Props {
   getTopInset: () => number;    // bas du panneau « Missions à venir » (lu dans le DOM)
   onSelect: (ids: string[]) => void;
   onStatus: (s: { mapError: boolean }) => void;
+  onTilt?: (tilted: boolean) => void;
 }
 
 const VIEW_KEY = 'repere:view';
+const TILT_KEY = 'repere:tilt';
+/** Inclinaison d'arrivée dans un quartier : assez pour lire les volumes, pas assez pour cacher les rues. */
+export const TILT = 50;
+const tiltPref = () => { try { return localStorage.getItem(TILT_KEY) !== '0'; } catch { return true; } };
+const setTiltPref = (v: boolean) => { try { localStorage.setItem(TILT_KEY, v ? '1' : '0'); } catch { /* ignore */ } };
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 /**
@@ -83,7 +91,7 @@ function groupByPlace(missions: Mission[]) {
 }
 
 export const MapView = forwardRef<MapHandle, Props>(function MapView(
-  { missions, selectedId, nextId = null, bottomInset, getTopInset, onSelect, onStatus },
+  { missions, selectedId, nextId = null, bottomInset, getTopInset, onSelect, onStatus, onTilt },
   ref,
 ) {
   const el = useRef<HTMLDivElement>(null);
@@ -93,6 +101,8 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
   insetRef.current = bottomInset;
   const topRef = useRef(getTopInset);
   topRef.current = getTopInset;
+  const onTiltRef = useRef(onTilt);
+  onTiltRef.current = onTilt;
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
@@ -123,8 +133,9 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
       if (!map) return;
       const zoom = m.place.precision === 'commune' ? 13 : 16.5;
       const offset: [number, number] = [0, (topPx - bottomPx) / 2];
+      const pitch = tiltPref() && zoom >= 15 ? TILT : 0;
       if (reduceMotion()) {
-        map.jumpTo({ center: [m.place.lng, m.place.lat], zoom });
+        map.jumpTo({ center: [m.place.lng, m.place.lat], zoom, pitch });
         map.panBy([-offset[0], -offset[1]], { duration: 0 });
         arrived();
         return;
@@ -146,7 +157,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         window.setTimeout(go, 2500);
       });
       map.flyTo({
-        center: [m.place.lng, m.place.lat], zoom, offset,
+        center: [m.place.lng, m.place.lat], zoom, offset, pitch,
         curve: 1.5, essential: true, // mouvement réduit géré plus haut
         // Durée fixée d'après l'écart d'échelle (avec speed seul, un trop long trajet devient un saut).
         duration: Math.min(5600, Math.max(900, 900 + Math.abs(zoom - map.getZoom()) * 320)), maxDuration: 8000,
@@ -157,10 +168,18 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
       const map = mapRef.current;
       if (!map) return;
       const c = map.getCenter();
-      map.flyTo({ center: [c.lng, Math.max(-50, Math.min(55, c.lat))], zoom: 1.25, duration: reduceMotion() ? 0 : 2200, essential: true });
+      map.flyTo({ center: [c.lng, Math.max(-50, Math.min(55, c.lat))], zoom: 1.25, pitch: 0, duration: reduceMotion() ? 0 : 2200, essential: true });
     },
     recenter() {
-      mapRef.current?.fitBounds(homeBounds(), { padding: homePadding(), duration: reduceMotion() ? 0 : 900 });
+      mapRef.current?.fitBounds(homeBounds(), { padding: homePadding(), pitch: 0, duration: reduceMotion() ? 0 : 900 });
+    },
+    toggleTilt() {
+      const map = mapRef.current;
+      if (!map) return;
+      const tilted = map.getPitch() > 5;
+      setTiltPref(!tilted);
+      // À plat : retour vertical immédiat. Incliné : on se rapproche du quartier si l'on est trop loin pour voir les volumes.
+      map.easeTo({ pitch: tilted ? 0 : TILT, zoom: tilted ? map.getZoom() : Math.max(map.getZoom(), 15.5), duration: reduceMotion() ? 0 : 700 });
     },
     map: () => mapRef.current,
   }));
@@ -188,7 +207,8 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
       attributionControl: false,
       dragRotate: false,
       pitchWithRotate: false,
-      touchPitch: false,
+      touchPitch: true,   // inclinaison à deux doigts ; la rotation reste désactivée (nord toujours en haut)
+      maxPitch: 60,
       renderWorldCopies: true,
     });
     map.touchZoomRotate.disableRotation();
@@ -247,6 +267,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
       updateLight();
     });
     map.on('moveend', () => updateLight());
+    map.on('pitchend', () => onTiltRef.current?.(map.getPitch() > 5));
     // Pendant un trajet (globe → rue), l'ambiance suit la descente au lieu de basculer à l'arrivée.
     let lastLight = 0;
     map.on('move', () => {
@@ -331,7 +352,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         sorted.length > 1 ? `${sorted.length} missions à cet endroit` : `Mission : ${lead.title}`,
       );
       // Balise : tête ronde (pictogramme), tige fine, point au sol. Sélectionnée : réticule au sol.
-      node.innerHTML = `<span class="pin__ret" aria-hidden="true"></span><span class="pin__foot"></span><span class="pin__stem"></span><span class="pin__head">${iconSvg(lead.icon, 15, 2.1)}</span>${
+      node.innerHTML = `<span class="pin__ret" aria-hidden="true"></span><span class="pin__foot"></span><span class="pin__stem"></span><span class="pin__head">${illusSvg(lead.icon, 24)}</span>${
         sorted.length > 1 ? `<span class="pin__count">${sorted.length}</span>` : ''
       }`;
       node.addEventListener('click', (ev) => {
