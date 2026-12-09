@@ -6,7 +6,8 @@ import { buildStyle, FIRST_LABEL_LAYER, mixPalette, type Palette } from '../lib/
 import { lightNow, MERC_MAX_LAT, nightness, onLightChange, shadeImage, sunAltitude, themeMode } from '../lib/sun';
 import { MAP_STYLE_URL } from '../lib/config';
 import { homeCity, homeView } from '../lib/home';
-import { poiLabel, poiMatches, type PlaceResult, type PoiCategory } from '../lib/poi';
+import { norm2, poiLabel, poiMatches, type PlaceResult, type PoiCategory } from '../lib/poi';
+import { poiIconId, poiIconSvg } from '../lib/poiIcons';
 import type * as GeoJSON from 'geojson';
 import { illusSvg } from '../lib/icons';
 import { categoryOf, type Mission } from '../lib/types';
@@ -35,6 +36,10 @@ export interface MapHandle {
   /** Lieux d'une catégorie dans une ville donnée ou dans la zone visible (lus dans les tuiles). */
   categoryIn: (cat: PoiCategory, city: PlaceResult | null) => Promise<{ places: PlaceResult[]; zoneLabel: string }>;
   view: () => { lng: number; lat: number; zoom: number };
+  /** Lieux dessinés sur la carte (zone affichée) dont le nom correspond : ils doivent se retrouver par la recherche. */
+  findByName: (q: string) => PlaceResult[];
+  /** Ville → cadre la commune ; adresse → centre dessus. */
+  frame: (p: PlaceResult, bottomPx?: number) => void;
 }
 
 interface Props {
@@ -227,6 +232,50 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         features: places.map((p) => ({ type: 'Feature', properties: { id: p.id, name: p.name, sel: p.id === selectedId }, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } })),
       });
     },
+    findByName(q) {
+      const map = mapRef.current;
+      const nq = norm2(q);
+      if (!map || nq.length < 2 || map.getZoom() < 12) return [];
+      const b = map.getBounds(), c = map.getCenter();
+      const seen = new Set<string>();
+      const out: (PlaceResult & { d: number })[] = [];
+      for (const f of map.querySourceFeatures('omt', { sourceLayer: 'poi' })) {
+        const pr = f.properties as Record<string, string>;
+        const name = pr['name:fr'] || pr.name;
+        if (!name || !norm2(name).includes(nq)) continue;
+        const [lng, lat] = (f.geometry as GeoJSON.Point).coordinates;
+        if (!b.contains([lng, lat])) continue;
+        const key = `${name}|${lng.toFixed(5)}|${lat.toFixed(5)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({ id: `t${f.id ?? key}`, name, category: poiLabel(pr.class, pr.subclass), address: '', lng, lat, kind: 'poi',
+          source: 'OpenStreetMap (OpenFreeMap)', area: 'sur la carte', d: c.distanceTo(new maplibregl.LngLat(lng, lat)) });
+      }
+      out.sort((x, y) => Number(norm2(y.name) === nq) - Number(norm2(x.name) === nq) || x.d - y.d);
+      return out.slice(0, 5).map(({ d: _d, ...p }) => p);
+    },
+    frame(p, bottomPx = 0) {
+      const map = mapRef.current;
+      if (!map) return;
+      const calm = reduceMotion();
+      if (p.kind === 'city') {
+        // Emprise administrative parfois immense (Tokyo inclut des îles à 1 000 km) : on l'ignore si elle
+        // déborde largement du centre-ville, pour cadrer la ville elle-même.
+        let e = p.extent;
+        if (e) {
+          const c = maplibregl.LngLat.convert([p.lng, p.lat]);
+          const far = Math.max(c.distanceTo(maplibregl.LngLat.convert([e[0], e[1]])), c.distanceTo(maplibregl.LngLat.convert([e[2], e[3]])));
+          if (far > 60_000) e = undefined;
+        }
+        const pad = { ...homePadding(), bottom: Math.max(homePadding().bottom, bottomPx + 20) };
+        const cam = e ? map.cameraForBounds([[e[0], e[1]], [e[2], e[3]]], { padding: pad, maxZoom: 13.5 }) : null;
+        const target = cam ?? { center: [p.lng, p.lat] as [number, number], zoom: 12.5 };
+        const far = map.getCenter().distanceTo(maplibregl.LngLat.convert(target.center as [number, number])) > 200_000;
+        map.flyTo({ ...target, pitch: 0, bearing: 0, duration: calm ? 0 : far ? 3200 : 1400, essential: true });
+      } else {
+        map.flyTo({ center: [p.lng, p.lat], zoom: 17.5, pitch: 0, offset: [0, -bottomPx / 2], duration: calm ? 0 : 1400, essential: true });
+      }
+    },
     async categoryIn(cat, city) {
       const map = mapRef.current;
       if (!map) return { places: [], zoneLabel: '' };
@@ -252,7 +301,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         if (seen.has(key)) continue;
         seen.add(key);
         out.push({
-          id: `t${f.id ?? key}`, name: pr['name:fr'] || pr.name, category: poiLabel(pr.class, pr.subclass), address: '',
+          id: `t${f.id ?? key}`, name: pr['name:fr'] || pr.name, category: poiLabel(pr.class, pr.subclass), address: '', ...(city ? { city: city.name } : {}),
           lng, lat, kind: 'poi', source: 'OpenStreetMap (OpenFreeMap)', d: c.distanceTo(new maplibregl.LngLat(lng, lat)),
         });
       }
@@ -403,9 +452,14 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         if (tipKey === p.id) return;
         tipKey = p.id;
         tipEl.replaceChildren();
+        tipEl.className = 'ptip__row';
+        const ic = document.createElement('span'); ic.className = 'pbadge pbadge--sm'; ic.dataset.icon = poiIconId(p);
+        ic.innerHTML = poiIconSvg(poiIconId(p), 13); // SVG fixe défini dans le code
+        const tx = document.createElement('span'); tx.className = 'ptip__txt';
         const n = document.createElement('strong'); n.textContent = p.name;
         const c = document.createElement('span'); c.textContent = ` · ${p.category}`;
-        tipEl.append(n, c);
+        tx.append(n, c);
+        tipEl.append(ic, tx);
         tip.setLngLat([p.lng, p.lat]).setDOMContent(tipEl).addTo(map);
       };
       box.addEventListener('pointerdown', (ev) => { lastPointer = ev.pointerType; if (ev.pointerType !== 'mouse') hideTip(); });

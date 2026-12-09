@@ -61,7 +61,7 @@ h2 { font-weight: 600; letter-spacing: -0.015em; }
 
 /* ---------- Panneau « Missions à venir » (haut gauche) ---------- */
 .topleft {
-  position: absolute; z-index: 7; top: calc(var(--sat) + 10px); left: calc(var(--sal) + 10px);
+  position: absolute; z-index: 7; top: calc(var(--sat) + 62px); left: calc(var(--sal) + 10px);
   width: clamp(222px, 64vw, 272px); display: grid; gap: var(--s2); pointer-events: none;
 }
 .topleft > * { pointer-events: auto; }
@@ -527,7 +527,7 @@ input::-webkit-calendar-picker-indicator { filter: invert(0.75); }
 .confirm p { margin: 0 0 16px; color: var(--ink-2); font-size: 13.5px; overflow-wrap: anywhere; }
 .confirm__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .toast {
-  position: absolute; border-radius: 14px !important; left: 50%; transform: translateX(-50%); top: calc(var(--sat) + 58px); z-index: 40; animation: pop .18s ease;
+  position: absolute; border-radius: 14px !important; left: 50%; transform: translateX(-50%); top: calc(var(--sat) + 112px); z-index: 40; animation: pop .18s ease;
   width: max-content; max-width: calc(100vw - 32px); background: var(--surface); color: var(--ink); font-size: 13px;
   padding: 9px 13px; border-radius: 10px; box-shadow: var(--shadow); border: 1px solid var(--line);
 }
@@ -686,7 +686,9 @@ input::-webkit-calendar-picker-indicator { filter: invert(0.75); }
 }
 
 @media (min-width: 900px) {
-  .topleft { width: 280px; top: 16px; left: 16px; }
+  .topleft { width: 280px; top: 70px; left: 16px; }
+  .searchbar { top: 16px; left: 16px; right: auto; width: 380px; }
+  .psearch { left: 16px; right: auto; width: 420px; top: 16px; margin: 0; }
   .sheet { left: auto; right: 16px; bottom: 16px; width: 380px; max-height: calc(100% - 32px); }
   .sheet--detail, .sheet--list { max-height: calc(100% - 32px); }
   .dock--under { opacity: 1; pointer-events: auto; transform: translateX(-50%); }
@@ -712,3 +714,52 @@ input::-webkit-calendar-picker-indicator { filter: invert(0.75); }
 .ptip .maplibregl-popup-content span { color: var(--ink-2); }
 .ptip.maplibregl-popup-anchor-bottom .maplibregl-popup-tip { border-top-color: rgba(13, 19, 34, .94); }
 .addr__picked .tag { flex: none; }
+
+/* ---------- Barre « Rechercher un lieu » (toujours visible sur la carte) ---------- */
+.searchbar {
+  position: absolute; z-index: 7; top: calc(var(--sat) + 10px); left: calc(var(--sal) + 10px); right: calc(var(--sar) + 10px);
+  display: grid; grid-template-columns: 1fr auto; gap: 6px; padding: 4px; border-radius: 24px;
+  background: linear-gradient(180deg, var(--glass-hi), transparent 40%), var(--glass);
+  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border: 1px solid var(--line-2); box-shadow: var(--shadow);
+}
+.searchbar__field {
+  min-height: 40px; border: 0; background: transparent; display: flex; align-items: center; gap: 10px; padding: 0 10px;
+  color: var(--ink-2); font-size: 14.5px; text-align: left; white-space: nowrap; overflow: hidden;
+}
+.searchbar__field .ico { color: var(--ink); }
+.searchbar__field span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.searchbar__opt { width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(255,255,255,.06); display: grid; place-items: center; color: var(--ink-2); }
+.searchbar__opt.is-on { background: var(--surface-3); }
+.menu { top: calc(var(--sat) + 60px); }
+
+/* ---------- Pictogrammes des lieux : rond pastel + trait encre ---------- */
+.pbadge {
+  flex: none; display: inline-grid; place-items: center; border-radius: 50%; color: #2a2840;
+  background: radial-gradient(circle at 35% 30%, #fff, var(--pc, #d9e4ff)); box-shadow: 0 0 0 1.5px rgba(255,255,255,.85), 0 2px 6px rgba(0,0,0,.25);
+}
+.pbadge svg { display: block; }
+.pbadge--sm { width: 22px; height: 22px; }
+.pbadge[data-icon='glasses'] { --pc: #bfe3ff; }
+.pbadge[data-icon='scissors'] { --pc: #9fd0ff; }
+.pbadge[data-icon='cutlery'] { --pc: #ffd1a8; }
+.pbadge[data-icon='glass'] { --pc: #cbb8ff; }
+.pbadge[data-icon='cup'] { --pc: #f1d4b8; }
+.pbadge[data-icon='bread'] { --pc: #ffe0a3; }
+.pbadge[data-icon='cross'] { --pc: #a8ecc9; }
+.pbadge[data-icon='bank'] { --pc: #d6dcef; }
+.pbadge[data-icon='school'] { --pc: #ffe89c; }
+.pbadge[data-icon='train'] { --pc: #c9d3ff; }
+.pbadge[data-icon='bag'] { --pc: #ffc9de; }
+.pbadge[data-icon='tree'] { --pc: #bfeab0; }
+.pbadge[data-icon='dumbbell'] { --pc: #9fe6c4; }
+.pbadge[data-icon='health'] { --pc: #ffc4c4; }
+.pbadge[data-icon='ticket'] { --pc: #e3c6ff; }
+.pbadge[data-icon='bed'] { --pc: #c6e2ff; }
+.pbadge[data-icon='city'] { --pc: #dfe3ec; }
+.pbadge[data-icon='home'] { --pc: #e7e2d6; }
+.ptip__row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ptip__txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ptip .maplibregl-popup-content { padding: 5px 11px 5px 5px; border-radius: 16px; }
+.presult { grid-template-columns: 32px 1fr; }
+.invite__kicker--place { text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--ink-2); }
+.invite__kicker--place .pbadge { margin-right: 2px; }

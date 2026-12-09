@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { UiIcon } from './Icon';
-import { findCity, parseQuery, PlaceError, POI_CATEGORIES, searchPlaces, type PlaceResult, type PoiCategory } from '../lib/poi';
+import { PoiBadge, UiIcon } from './Icon';
+import { findCity, parseQuery, PlaceError, POI_CATEGORIES, searchAll, type PlaceResult, type PoiCategory } from '../lib/poi';
+
+/** « Type · commune (ou département, pays) » : de quoi distinguer les homonymes. */
+const subtitle = (r: PlaceResult) => {
+  const where = r.kind === 'city' ? r.area : [r.city, r.country && r.country !== 'France' ? r.country : ''].filter(Boolean).join(', ') || r.area;
+  return [r.category, where].filter(Boolean).join(' · ');
+};
 
 export interface SearchZone { lng: number; lat: number; zoom: number; label: string }
 
@@ -11,13 +17,14 @@ interface Props {
   /** Catégorie dans une zone : la carte s'y rend puis lit les lieux de ses tuiles. */
   onCategory: (cat: PoiCategory, where: PlaceResult | null) => Promise<{ places: PlaceResult[]; zoneLabel: string }>;
   onResults: (places: PlaceResult[]) => void;                    // repères publics affichés sur la carte
+  findLocal: (q: string) => PlaceResult[];                       // lieux dessinés sur la carte, par leur nom
 }
 
 /**
  * « Rechercher un lieu » : nom, adresse ou catégorie (« coiffeur à Tours », « banque »).
  * Sans ville dans la requête, on cherche autour de la zone regardée.
  */
-export function PlaceSearch({ zone, onClose, onPick, onCategory, onResults }: Props) {
+export function PlaceSearch({ zone, onClose, onPick, onCategory, onResults, findLocal }: Props) {
   const [q, setQ] = useState('');
   const [state, setState] = useState<'idle' | 'loading' | 'done' | 'empty' | 'error'>('idle');
   const [msg, setMsg] = useState('');
@@ -52,14 +59,14 @@ export function PlaceSearch({ zone, onClose, onPick, onCategory, onResults }: Pr
         if (!list.length) setMsg(`Aucun résultat « ${parsed.cat.one.toLowerCase()} » ${zoneLabel}. Zoomez ailleurs ou essayez une autre catégorie.`);
       } else {
         const z = zone();
-        list = await searchPlaces(t, z, c.signal);
-        zoneLabel = `près de ${z.label}`;
-        if (!list.length) setMsg(`Aucun lieu trouvé pour « ${t} ». Vérifiez l’orthographe ou ajoutez une ville.`);
+        list = await searchAll(t, z, findLocal(t), c.signal);
+        zoneLabel = `pour « ${t} »`;
+        if (!list.length) setMsg(`Aucun lieu, adresse ou ville trouvé pour « ${t} » (recherche autour de ${z.label} puis partout). Vérifiez l’orthographe ou ajoutez une ville.`);
       }
       if (c.signal.aborted) return;
       setResults(list);
       setWhere(zoneLabel);
-      onResults(list);
+      onResults(list.filter((r) => r.kind !== 'city'));
       setState(list.length ? 'done' : 'empty');
     } catch (e) {
       if ((e as Error).name === 'AbortError') return;
@@ -74,7 +81,7 @@ export function PlaceSearch({ zone, onClose, onPick, onCategory, onResults }: Pr
       <form className="psearch__bar" onSubmit={(e) => { e.preventDefault(); void run(q); }}>
         <UiIcon name="search" size={18} />
         <input ref={input} className="psearch__input" type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)}
-          placeholder="Lieu, adresse ou « coiffeur à Tours »" aria-label="Rechercher un lieu" autoComplete="off" />
+          placeholder="Ville, adresse, lieu ou « opticien à Tours »" aria-label="Rechercher un lieu" autoComplete="off" />
         <button type="button" className="closebtn" onClick={onClose} aria-label="Fermer la recherche"><UiIcon name="close" size={16} /><span>Fermer</span></button>
       </form>
       <div className="psearch__chips" role="group" aria-label="Catégories">
@@ -97,15 +104,18 @@ export function PlaceSearch({ zone, onClose, onPick, onCategory, onResults }: Pr
                 {results.map((r) => (
                   <li key={r.id}>
                     <button type="button" role="option" aria-selected={false} className="presult" onClick={() => onPick(r)}>
-                      <span className="pmark" aria-hidden="true" />
-                      <span className="presult__main"><strong>{r.name}</strong><small>{r.category}{r.address ? ` · ${r.address}` : ''}</small></span>
+                      <PoiBadge p={r} size={32} />
+                      <span className="presult__main">
+                        <strong>{r.name}</strong>
+                        <small>{subtitle(r)}</small>
+                      </span>
                     </button>
                   </li>
                 ))}
               </ul>
             </>
           )}
-          <p className="addr__attr">Lieux © contributeurs OpenStreetMap · recherche Photon / Nominatim · communes IGN</p>
+          <p className="addr__attr">Lieux © contributeurs OpenStreetMap · recherche Photon / Nominatim · adresses et communes IGN</p>
         </div>
       )}
     </div>

@@ -1,4 +1,5 @@
 import { iconSvg, illusSvg } from '../lib/icons';
+import { poiIconId, poiIconSvg } from '../lib/poiIcons';
 import type { IconId } from '../lib/types';
 
 /** Pictogramme statique (contenu SVG fixe défini dans le code, jamais saisi par l'utilisateur). */
@@ -54,5 +55,14 @@ export function Illus({ id, color, size = 40, className = '' }: { id: IconId; co
   return (
     <span className={`illus ${className}`} style={{ ['--c' as string]: color, width: size, height: size }}
       dangerouslySetInnerHTML={{ __html: illusSvg(id, Math.round(size * 0.74)) }} />
+  );
+}
+
+/** Rond + pictogramme d'un lieu public (infobulle, fiche, résultats). Contenu SVG fixe défini dans le code. */
+export function PoiBadge({ p, size = 30 }: { p: { category: string; kind?: string }; size?: number }) {
+  const id = poiIconId(p);
+  return (
+    <span className="pbadge" data-icon={id} style={{ width: size, height: size }} aria-hidden="true"
+      dangerouslySetInnerHTML={{ __html: poiIconSvg(id, Math.round(size * 0.56)) }} />
   );
 }

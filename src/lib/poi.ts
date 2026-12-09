@@ -25,6 +25,7 @@ export const POI_CATEGORIES: PoiCategory[] = [
   { id: 'restaurant', label: 'Restaurants', one: 'Restaurant', words: ['restaurant', 'restaurants', 'resto', 'restos', 'manger'], match: [['restaurant'], ['fast_food']] },
   { id: 'bar', label: 'Bars', one: 'Bar', words: ['bar', 'bars', 'pub', 'pubs', 'boire un verre'], match: [['bar'], ['beer']] },
   { id: 'cafe', label: 'Cafés', one: 'Café', words: ['café', 'cafe', 'cafés', 'cafes', 'salon de thé'], match: [['cafe']] },
+  { id: 'optician', label: 'Opticiens', one: 'Opticien', words: ['opticien', 'opticiens', 'opticienne', 'lunettes', 'lunetier'], match: [['optician']] },
   { id: 'hairdresser', label: 'Coiffeurs', one: 'Coiffeur', words: ['coiffeur', 'coiffeurs', 'coiffeuse', 'barbier', 'salon de coiffure'], match: [['hairdresser']] },
   { id: 'bakery', label: 'Boulangeries', one: 'Boulangerie', words: ['boulangerie', 'boulangeries', 'pain', 'patisserie', 'pâtisserie'], match: [['bakery']] },
   { id: 'pharmacy', label: 'Pharmacies', one: 'Pharmacie', words: ['pharmacie', 'pharmacies'], match: [['pharmacy']] },
@@ -113,6 +114,8 @@ export interface PlaceResult {
   website?: string;
   phone?: string;
   hours?: string;
+  /** Département, région ou pays : pour distinguer les homonymes. */
+  area?: string;
 }
 
 export class PlaceError extends Error {}
@@ -143,6 +146,7 @@ function fromPhoton(f: PhotonFeature): PlaceResult {
     kind: isCity ? 'city' : isAddr ? 'address' : 'poi',
     extent: e && e.length === 4 ? [e[0], e[3], e[2], e[1]] : undefined,
     source: 'OpenStreetMap (Photon)',
+    area: [s('county') ?? s('state'), s('country') !== 'France' ? s('country') : ''].filter(Boolean).join(', ') || undefined,
   };
 }
 
@@ -192,6 +196,7 @@ function fromNominatim(n: NomItem): PlaceResult {
     extent: bb && bb.length === 4 && isCity ? [bb[2], bb[0], bb[3], bb[1]] : undefined,
     source: 'OpenStreetMap (Nominatim)',
     website: x.website ?? x['contact:website'], phone: x.phone ?? x['contact:phone'], hours: x.opening_hours,
+    area: [a.county ?? a.state, a.country && a.country !== 'France' ? a.country : ''].filter(Boolean).join(', ') || undefined,
   };
 }
 async function getJson<T>(url: URL, signal?: AbortSignal, ms = 8000): Promise<T> {
@@ -227,15 +232,17 @@ async function withFallback(first: () => Promise<PlaceResult[]>, second: () => P
 }
 
 // ---------- IGN (France) : communes et adresse d'un point, rapides et fiables ----------
+/** « 37, Indre-et-Loire, Centre-Val de Loire » → « Indre-et-Loire (37) » */
+const dept = (ctx: string) => { const [n, d] = ctx.split(', '); return d ? `${d} (${n})` : ctx; };
 interface IgnFeature { geometry: { coordinates: [number, number] }; properties: Record<string, string | number> }
-const norm2 = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[-'’]/g, ' ').replace(/\s+/g, ' ').trim();
+export const norm2 = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[-'’]/g, ' ').replace(/\s+/g, ' ').trim();
 async function ignCities(q: string, signal?: AbortSignal): Promise<PlaceResult[]> {
   const url = new URL(`${IGN}/search`);
   url.searchParams.set('q', q); url.searchParams.set('index', 'address'); url.searchParams.set('type', 'municipality'); url.searchParams.set('limit', '5');
   try {
     const d = await getJson<{ features?: IgnFeature[] }>(url, signal, 5000);
     return (d.features ?? []).map((f) => ({
-      id: `ign${f.properties.citycode}`, name: String(f.properties.name), category: 'Commune', address: `${f.properties.postcode} · ${f.properties.context}`,
+      id: `ign${f.properties.citycode}`, name: String(f.properties.name), category: 'Commune', address: '', area: dept(String(f.properties.context)),
       city: String(f.properties.name), postcode: String(f.properties.postcode), country: 'France',
       lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], kind: 'city' as const, source: 'Géoplateforme IGN',
     }));
@@ -253,6 +260,65 @@ export function searchPlaces(q: string, near: { lng: number; lat: number; zoom: 
     () => nominatim('/search', { q, limit: '12', viewbox: [near.lng - d, near.lat + d, near.lng + d, near.lat - d].map((x) => x.toFixed(4)).join(',') }, signal),
     signal,
   );
+}
+
+/** Adresses, rues et communes françaises (Base Adresse Nationale via l'IGN). */
+async function ignSearch(q: string, signal?: AbortSignal): Promise<(PlaceResult & { score: number })[]> {
+  const url = new URL(`${IGN}/search`);
+  url.searchParams.set('q', q); url.searchParams.set('index', 'address'); url.searchParams.set('limit', '6');
+  try {
+    const d = await getJson<{ features?: IgnFeature[] }>(url, signal, 5000);
+    return (d.features ?? []).map((f) => {
+      const p = f.properties;
+      const type = String(p.type);
+      const city = String(p.city ?? p.name);
+      const isCity = type === 'municipality';
+      return {
+        id: `ign${p.id}`, name: isCity ? String(p.name) : String(p.name), category: isCity ? 'Commune' : type === 'street' ? 'Rue' : type === 'locality' ? 'Lieu-dit' : 'Adresse',
+        address: isCity ? '' : `${p.postcode} ${city}`, city, postcode: String(p.postcode), country: 'France', area: dept(String(p.context)),
+        lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], kind: (isCity ? 'city' : 'address') as PlaceResult['kind'],
+        source: 'Géoplateforme IGN', score: Number(p.score ?? 0),
+      };
+    });
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    return [];
+  }
+}
+
+const near = (a: PlaceResult, b: PlaceResult) => {
+  const dx = (a.lng - b.lng) * Math.cos((a.lat * Math.PI) / 180), dy = a.lat - b.lat;
+  return Math.hypot(dx, dy) * 111_000 < (a.kind === 'city' || b.kind === 'city' ? 5000 : 80);
+};
+
+/**
+ * Recherche libre (ville, adresse, nom d'établissement) :
+ * lieux visibles sur la carte (mêmes données que les points), adresses et communes françaises (IGN),
+ * puis le reste du monde (Photon, secours Nominatim). Ordre : correspondance exacte d'abord.
+ */
+export async function searchAll(q: string, zone: { lng: number; lat: number; zoom: number }, local: PlaceResult[], signal?: AbortSignal): Promise<PlaceResult[]> {
+  const nq = norm2(q);
+  const [fr, world] = await Promise.all([
+    ignSearch(q, signal),
+    searchPlaces(q, zone, signal).catch((e) => { if (signal?.aborted) throw e; return null; }),
+  ]);
+  if (!fr.length && world === null && !local.length) throw new PlaceError('Les services de recherche ne répondent pas. Réessayez dans un instant.');
+  const isAddr = /^\s*\d/.test(q);
+  const exactCity = (p: PlaceResult) => p.kind === 'city' && norm2(p.name) === nq;
+  const frGood = fr.filter((r) => (r.kind === 'city' ? norm2(r.name) === nq || r.score > 0.85 : r.score > (isAddr ? 0.5 : 0.75)));
+  const ordered: PlaceResult[] = [
+    ...frGood.filter(exactCity), ...(world ?? []).filter(exactCity),
+    ...(isAddr ? frGood.filter((r) => r.kind === 'address') : []),
+    ...local,
+    ...frGood, ...(world ?? []),
+  ];
+  const out: PlaceResult[] = [];
+  for (const r of ordered) {
+    if (out.some((o) => o.id === r.id || (norm2(o.name) === norm2(r.name) && o.kind === r.kind && near(o, r)))) continue;
+    const { score: _s, ...clean } = r as PlaceResult & { score?: number };
+    out.push(clean);
+  }
+  return out.slice(0, 15);
 }
 
 /** Communes correspondant à un nom, partout dans le monde (champ « Ma ville »). France via l'IGN, ailleurs via OSM. */

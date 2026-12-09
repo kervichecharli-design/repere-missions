@@ -313,6 +313,13 @@ export default function App() {
         .finally(() => setPlaceAddrLoading(false));
     }
   }, [places]);
+  /** Résultat choisi : ville → cadrage ; adresse → centrage (repère posé) ; enseigne → sa fiche, comme au clic. */
+  const pickResult = (p: PlaceResult) => {
+    if (p.kind === 'poi') return openPlace(p);
+    showPlaces(p.kind === 'address' ? [p] : [], p.id);
+    setView({ kind: 'none' });
+    mapRef.current?.frame(p);
+  };
   const closeSearch = () => { showPlaces([]); setView({ kind: 'none' }); };
   const newMission = (date?: string, place?: MissionPlace, title?: string, category?: Category) => setView({ kind: 'form', editId: null, date, place, title, category });
   /** Type de mission suggéré par la catégorie du lieu (modifiable dans le formulaire). */
@@ -358,11 +365,11 @@ export default function App() {
       )}
 
       {onMapTab && !searchOpen && (
-        <div className="topright">
-          <button type="button" className="optbtn optbtn--search" onClick={() => setView({ kind: 'search' })} data-testid="open-search" aria-label="Rechercher un lieu">
-            <UiIcon name="search" size={18} /><span>Rechercher</span>
+        <div className="searchbar" role="search">
+          <button type="button" className="searchbar__field" onClick={() => setView({ kind: 'search' })} data-testid="open-search" aria-label="Rechercher un lieu, une adresse ou une ville">
+            <UiIcon name="search" size={18} /><span>Rechercher un lieu, une adresse…</span>
           </button>
-          <button type="button" className={`optbtn optbtn--icon${view.kind === 'menu' ? ' is-on' : ''}`} aria-haspopup="dialog" aria-expanded={view.kind === 'menu'}
+          <button type="button" className={`searchbar__opt${view.kind === 'menu' ? ' is-on' : ''}`} aria-haspopup="dialog" aria-expanded={view.kind === 'menu'}
             aria-label="Options" onClick={() => setView(view.kind === 'menu' ? { kind: 'none' } : { kind: 'menu' })}>
             <UiIcon name="more" size={18} />
           </button>
@@ -370,7 +377,7 @@ export default function App() {
       )}
 
       {searchOpen && (
-        <PlaceSearch zone={zone} onClose={closeSearch} onPick={openPlace} onResults={(l) => showPlaces(l)}
+        <PlaceSearch zone={zone} onClose={closeSearch} onPick={pickResult} onResults={(l) => showPlaces(l)} findLocal={(q) => mapRef.current?.findByName(q) ?? []}
           onCategory={(cat, where) => mapRef.current ? mapRef.current.categoryIn(cat, where) : Promise.resolve({ places: [], zoneLabel: '' })} />
       )}
 
