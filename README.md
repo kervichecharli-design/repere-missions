@@ -52,8 +52,9 @@ qu'en HTTPS, ou sur `localhost` de la machine elle-même. Conséquence :
 **Hébergement le plus simple (Netlify Drop, compte gratuit)** : `npm run build`, puis glissez le dossier
 `dist/` sur https://app.netlify.com/drop. Vous obtenez une adresse `https://….netlify.app`.
 
-**Alternative GitHub Pages** : poussez ce dossier dans un dépôt GitHub, puis Settings > Pages >
-Source « GitHub Actions ». Le workflow `.github/workflows/pages.yml` publie à chaque push sur `main`.
+**Publication actuelle : GitHub Pages** → https://kervichecharli-design.github.io/repere-missions/
+Le workflow `.github/workflows/pages.yml` reconstruit l'appli et la pousse sur la branche `gh-pages`
+à chaque push sur `main` (Pages sert la branche `gh-pages`).
 (Sur un compte GitHub gratuit, Pages exige un dépôt public ; l'appli ne contient aucune donnée
 personnelle, les missions restent sur le téléphone.)
 
