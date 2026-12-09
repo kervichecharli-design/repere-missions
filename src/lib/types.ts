@@ -8,7 +8,8 @@ export type Category = 'rdv' | 'sortie' | 'sport' | 'photo' | 'autre';
 export type IconId =
   | 'calendar' | 'scissors' | 'glass' | 'run' | 'camera' | 'star'
   | 'heart' | 'music' | 'food' | 'medical' | 'cart' | 'flag' | 'envelope';
-export type Precision = 'commune' | 'adresse';
+/** commune : centre de la commune ; adresse : point BAN ; lieu : point d'un établissement. */
+export type Precision = 'commune' | 'adresse' | 'lieu';
 export type Status = 'active' | 'done';
 
 export interface MissionPlace {
@@ -21,7 +22,9 @@ export interface MissionPlace {
   lat: number;
   precision: Precision;
   source: string;       // service qui a fourni les coordonnées
-  sourceId?: string;    // identifiant BAN si fourni
+  sourceId?: string;    // identifiant BAN ou OSM si fourni
+  adjusted?: boolean;   // point déplacé à la main dans le formulaire
+  category?: string;    // catégorie d'un établissement (« Coiffeur »)
 }
 
 export interface Mission {

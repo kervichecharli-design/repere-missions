@@ -198,6 +198,12 @@ const globeText = (P: Palette, color: string, w: number) => ({
   'text-halo-blur': 0.5,
 });
 
+/** Points d'intérêt utiles (pas les bornes, poubelles, parkings…). */
+export const POI_CLASSES = ['restaurant', 'fast_food', 'bar', 'beer', 'cafe', 'ice_cream', 'hairdresser', 'bakery', 'pharmacy', 'bank', 'school', 'college',
+  'kindergarten', 'railway', 'shop', 'grocery', 'clothing_store', 'butcher', 'park', 'sports_centre', 'doctors', 'dentist', 'hospital', 'museum',
+  'cinema', 'theatre', 'library', 'lodging', 'town_hall', 'post', 'art_gallery', 'stadium', 'swimming_pool', 'fitness', 'attraction', 'music'];
+const POI_FILTER: ExpressionSpecification = ['all', ['match', ['get', 'class'], POI_CLASSES, true, false], ['has', 'name']];
+
 /** Nom de la couche au-dessus de laquelle se pose l'ombre jour/nuit mondiale (sous les libellés). */
 export const FIRST_LABEL_LAYER = 'water-name';
 
@@ -406,6 +412,22 @@ export function buildStyle(P: Palette = DAY, relief = RELIEF): StyleSpecificatio
           'text-size': lin(13, 10, 18, 13.5), 'text-padding': 4,
         },
         paint: { 'text-color': P.label, ...halo(P, 1.4) },
+      },
+      // ---- Lieux publics du fond de carte (restaurants, coiffeurs, banques…) : discrets, touchables ----
+      {
+        id: 'poi-dot', type: 'circle', source: 'omt', 'source-layer': 'poi', minzoom: 15, filter: POI_FILTER,
+        paint: {
+          'circle-radius': lin(15, 2.4, 18, 4.2), 'circle-color': P.labelSoft, 'circle-stroke-color': P.halo, 'circle-stroke-width': 1,
+          'circle-opacity': lin(15, 0, 15.6, 0.9), 'circle-stroke-opacity': lin(15, 0, 15.6, 1),
+        },
+      },
+      {
+        id: 'poi-label', type: 'symbol', source: 'omt', 'source-layer': 'poi', minzoom: 16.2, filter: POI_FILTER,
+        layout: {
+          'text-field': NAME, 'text-font': FONT, 'text-size': 10.5, 'text-anchor': 'left', 'text-offset': [0.7, 0],
+          'text-max-width': 8, 'text-optional': true, 'symbol-sort-key': ['coalesce', ['get', 'rank'], 99],
+        },
+        paint: { 'text-color': P.labelSoft, ...halo(P, 1.2) },
       },
       {
         id: 'place-minor', type: 'symbol', source: 'omt', 'source-layer': 'place', minzoom: 13,

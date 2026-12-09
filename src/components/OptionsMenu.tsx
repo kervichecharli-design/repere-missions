@@ -1,9 +1,60 @@
 import { useEffect, useRef, useState } from 'react';
 import { UiIcon } from './Icon';
 import { setThemeMode, themeMode, type ThemeMode } from '../lib/sun';
+import { homeCity, setHomeCity } from '../lib/home';
+import { findCities, PlaceError, type PlaceResult } from '../lib/poi';
+
+/** « Ma ville » : la commune au-dessus de laquelle la carte s'ouvre. Recherche mondiale, sans GPS. */
+function HomeCityField({ onChanged }: { onChanged: () => void }) {
+  const [cur, setCur] = useState(homeCity().name);
+  const [q, setQ] = useState('');
+  const [res, setRes] = useState<PlaceResult[] | null>(null);
+  const [state, setState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [msg, setMsg] = useState('');
+  async function run() {
+    if (q.trim().length < 2) return;
+    setState('loading');
+    try {
+      const r = await findCities(q.trim());
+      setRes(r);
+      setMsg(r.length ? '' : `Aucune commune trouvée pour « ${q.trim()} ».`);
+      setState('idle');
+    } catch (e) {
+      setMsg(e instanceof PlaceError ? e.message : 'Recherche impossible pour le moment.');
+      setState('error');
+    }
+  }
+  function pick(p: PlaceResult) {
+    setHomeCity({ name: p.name, lng: p.lng, lat: p.lat, bbox: p.extent });
+    setCur(p.name);
+    setRes(null);
+    setQ('');
+    onChanged();
+  }
+  return (
+    <div className="homecity" data-testid="home-city">
+      <p className="menu__label">Ma ville</p>
+      <p className="homecity__cur"><UiIcon name="home" size={16} /> <strong data-testid="home-city-name">{cur}</strong> <span>· la carte s’ouvre ici</span></p>
+      <form className="homecity__form" onSubmit={(e) => { e.preventDefault(); void run(); }}>
+        <input className="input input--sm" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Autre commune…" aria-label="Changer de ville" autoComplete="off" enterKeyHint="search" />
+        <button type="submit" className="btn btn--sm" disabled={state === 'loading'}>{state === 'loading' ? <span className="spin" /> : 'Chercher'}</button>
+      </form>
+      {msg && <p className={`menu__hint${state === 'error' ? ' warn' : ''}`}>{msg}</p>}
+      {res && res.length > 0 && (
+        <ul className="homecity__list">
+          {res.map((r) => (
+            <li key={r.id}><button type="button" className="menu__item" onClick={() => pick(r)}>
+              <span><strong>{r.name}</strong> <small className="muted">{[r.postcode, r.country].filter(Boolean).join(' · ')}</small></span>
+            </button></li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 /** Menu secondaire (haut droite) : options peu fréquentes, regroupées loin des actions principales. */
-export function OptionsMenu({ onClose, onAll, onHistory }: { onClose: () => void; onAll: () => void; onHistory: () => void }) {
+export function OptionsMenu({ onClose, onAll, onHistory, onHome }: { onClose: () => void; onAll: () => void; onHistory: () => void; onHome: () => void }) {
   const [mode, setMode] = useState<ThemeMode>(themeMode());
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -28,6 +79,8 @@ export function OptionsMenu({ onClose, onAll, onHistory }: { onClose: () => void
         <button ref={first} type="button" className="menu__item" onClick={onAll}><UiIcon name="list" size={18} /> Toutes les missions</button>
         <button type="button" className="menu__item" onClick={onHistory}><UiIcon name="history" size={18} /> Missions terminées</button>
         <div className="menu__sep" />
+        <HomeCityField onChanged={onHome} />
+        <div className="menu__sep" />
         <p className="menu__label">Ambiance de la carte</p>
         <div className="seg" role="radiogroup" aria-label="Ambiance de la carte">
           {modes.map((m) => (
@@ -40,7 +93,7 @@ export function OptionsMenu({ onClose, onAll, onHistory }: { onClose: () => void
         <div className="menu__sep" />
         <p className="menu__about">
           <UiIcon name="info" size={16} />
-          <span>Fond de carte : OpenFreeMap · © OpenMapTiles · données © contributeurs OpenStreetMap. Adresses : Géoplateforme IGN. Vos missions restent sur cet appareil.</span>
+          <span>Fond de carte : OpenFreeMap · © OpenMapTiles · données © contributeurs OpenStreetMap. Adresses : Géoplateforme IGN. Lieux : Photon (komoot). Relief : Terrain Tiles (AWS). Vos missions restent sur cet appareil ; seuls votre pseudo et vos liens d’amis passent par le serveur.</span>
         </p>
       </div>
     </div>

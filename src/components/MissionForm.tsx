@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type MutableRefObject } from 'react';
 import { Confirm } from './Sheets';
 import { AddressSearch } from './AddressSearch';
+import { PlacePreview } from './PlacePreview';
 import { Icon, Illus, UiIcon } from './Icon';
 import { ICON_IDS, ICONS } from '../lib/icons';
 import { CATEGORIES, categoryOf, type Category, type IconId, type Mission, type MissionPlace } from '../lib/types';
@@ -9,6 +10,8 @@ import { newId } from '../lib/db';
 
 interface Props {
   initial: Mission | null;
+  /** Nouvelle mission pré-remplie (jour choisi dans l'agenda, lieu choisi sur la carte). */
+  prefill?: { date?: string; place?: MissionPlace } | null;
   onCancel: () => void;
   onSave: (m: Mission, isNew: boolean) => void | Promise<void>;
   /** Interrogé par le bouton retour : false si une saisie risque d'être perdue (le formulaire demande alors). */
@@ -20,10 +23,10 @@ function nextHour() {
   return `${String(h).padStart(2, '0')}:00`;
 }
 
-export function MissionForm({ initial, onCancel, onSave, guard }: Props) {
+export function MissionForm({ initial, prefill, onCancel, onSave, guard }: Props) {
   const [title, setTitle] = useState(initial?.title ?? '');
-  const [place, setPlace] = useState<MissionPlace | null>(initial?.place ?? null);
-  const [date, setDate] = useState(initial?.date ?? todayLocal());
+  const [place, setPlace] = useState<MissionPlace | null>(initial?.place ?? prefill?.place ?? null);
+  const [date, setDate] = useState(initial?.date ?? prefill?.date ?? todayLocal());
   const [time, setTime] = useState(initial?.time ?? nextHour());
   const [category, setCategory] = useState<Category>(initial?.category ?? 'rdv');
   const [icon, setIcon] = useState<IconId>(initial?.icon ?? categoryOf('rdv').icon);
@@ -32,8 +35,9 @@ export function MissionForm({ initial, onCancel, onSave, guard }: Props) {
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const [askLeave, setAskLeave] = useState(false);
-  const [start] = useState(() => JSON.stringify([initial?.title ?? '', initial?.place?.label ?? null, initial?.date ?? todayLocal(), initial?.time ?? nextHour(), initial?.category ?? 'rdv', initial?.icon ?? categoryOf('rdv').icon, initial?.note ?? '']));
-  const dirty = JSON.stringify([title, place?.label ?? null, date, time, category, icon, note]) !== start;
+  const sig = (p: MissionPlace | null | undefined) => (p ? `${p.label}|${p.lng}|${p.lat}` : null);
+  const [start] = useState(() => JSON.stringify([initial?.title ?? '', sig(initial?.place ?? prefill?.place), initial?.date ?? prefill?.date ?? todayLocal(), initial?.time ?? nextHour(), initial?.category ?? 'rdv', initial?.icon ?? categoryOf('rdv').icon, initial?.note ?? '']));
+  const dirty = JSON.stringify([title, sig(place), date, time, category, icon, note]) !== start;
   /** Fermer : direct si rien n'a changé, sinon on propose de continuer ou de quitter. */
   const requestClose = () => { if (dirty) { setAskLeave(true); return false; } onCancel(); return true; };
   useEffect(() => {
@@ -100,7 +104,7 @@ export function MissionForm({ initial, onCancel, onSave, guard }: Props) {
           <label className="field">
             <span className="field__label">Titre <em>obligatoire</em></span>
             <input id="f-title" className={`input${tried && errors.title ? ' is-invalid' : ''}`} value={title}
-              onChange={(e) => setTitle(e.target.value)} placeholder="Ex. Un verre avec Clara" maxLength={120}
+              onChange={(e) => setTitle(e.target.value)} placeholder={place?.name && !initial ? `Ex. Rendez-vous ${place.precision === 'lieu' ? 'chez ' : 'à '}${place.name}` : 'Ex. Un verre avec Clara'} maxLength={120}
               enterKeyHint="next" autoComplete="off" />
             {tried && errors.title && <span className="field__err">{errors.title}</span>}
           </label>
@@ -109,6 +113,16 @@ export function MissionForm({ initial, onCancel, onSave, guard }: Props) {
             <label className="field__label" htmlFor="f-place">Lieu <em>obligatoire</em></label>
             <AddressSearch value={place} onChange={setPlace} invalid={tried && !!errors.place} />
             {tried && errors.place && <span className="field__err">{errors.place}</span>}
+            {place && (
+              <div className="pfix">
+                <PlacePreview place={place} onMove={(lng, lat) => setPlace({ ...place, lng, lat, adjusted: true })} />
+                <p className="pfix__note" data-testid="place-precision">
+                  {place.adjusted
+                    ? <span data-testid="adjusted">Position ajustée à la main.</span>
+                    : <span>{place.precision === 'commune' ? 'Position au centre de la commune. ' : ''}Faites glisser le repère pour corriger.</span>}
+                </p>
+              </div>
+            )}
           </div>
 
           <div className="field field--row">

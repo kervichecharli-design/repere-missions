@@ -21,7 +21,7 @@ export function Tether() {
       const f = foot.getBoundingClientRect();
       const s = sheet.getBoundingClientRect();
       const x1 = f.left + f.width / 2;
-      const y1 = f.top + f.height / 2 + 6;
+      const y1 = f.top + f.height / 2 + 5;
       const x2 = Math.min(Math.max(x1, s.left + 24), s.right - 24);
       const y2 = s.top;
       const visible = y2 - y1 > 18 && f.width > 0;

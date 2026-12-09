@@ -39,3 +39,7 @@ export const DEM_ATTRIBUTION =
 /** Relief actif par défaut ; `?relief=0` le coupe (comparaison, appareil lent). */
 export const RELIEF: boolean =
   env.VITE_RELIEF !== '0' && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('relief') === '0');
+
+/** Comptes et amis (Supabase). La clé « publishable » est publique par conception : les règles d'accès sont dans la base. */
+export const SUPABASE_URL: string = env.VITE_SUPABASE_URL || 'https://qqzbzjqkfhtoohmzmelj.supabase.co';
+export const SUPABASE_KEY: string = env.VITE_SUPABASE_KEY || 'sb_publishable_141wUnoWz6oJvSydpAvdhA_xwdYuePa';

@@ -11,6 +11,28 @@ import { deleteMission, loadMissions, requestPersistence, saveMission } from './
 import type { Mission } from './lib/types';
 import { DEMO_ID, demoHidden, demoMission, hideDemo, isDemo } from './lib/demo';
 import { Tether, FlightHud } from './components/Tether';
+import { Agenda } from './components/Agenda';
+import { Friends } from './components/Friends';
+import { PlaceSearch, type SearchZone } from './components/PlaceSearch';
+import { PlaceSheet } from './components/PlaceSheet';
+import { inviteFromUrl } from './lib/friends';
+import { placeToMission, reverse, type PlaceResult } from './lib/poi';
+import { homeCity, onHomeCity } from './lib/home';
+import type { MissionPlace } from './lib/types';
+
+type Tab = 'map' | 'agenda' | 'friends';
+
+/** Lien direct vers une mission : ?m=<id> ou #m=<id>. */
+function missionFromUrl(): string | null {
+  const u = new URL(location.href);
+  return u.searchParams.get('m') || new URLSearchParams(u.hash.slice(1)).get('m');
+}
+function clearUrlParam(k: string) {
+  const u = new URL(location.href);
+  u.searchParams.delete(k);
+  if (u.hash.startsWith(`#${k}=`)) u.hash = '';
+  history.replaceState(history.state, '', u.toString());
+}
 
 type View =
   | { kind: 'none' }
@@ -19,7 +41,9 @@ type View =
   | { kind: 'list'; tab?: ListTab }
   | { kind: 'menu' }
   | { kind: 'group'; ids: string[] }
-  | { kind: 'form'; editId: string | null };
+  | { kind: 'form'; editId: string | null; date?: string; place?: MissionPlace }
+  | { kind: 'search' }
+  | { kind: 'place'; p: PlaceResult };
 
 const byStart = (a: Mission, b: Mission) => a.startsAt.localeCompare(b.startsAt) || a.createdAt.localeCompare(b.createdAt);
 
@@ -32,7 +56,15 @@ async function purgeLegacyDemo(all: Mission[]): Promise<Mission[]> {
 
 export default function App() {
   const [missions, setMissions] = useState<Mission[]>([]);
-  const [, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [tab, setTab] = useState<Tab>(() => (inviteFromUrl() ? 'friends' : 'map'));
+  const [incoming, setIncoming] = useState<string | null>(() => inviteFromUrl());
+  const [deepLink] = useState(missionFromUrl);
+  const [initialFocus, setInitialFocus] = useState<{ lng: number; lat: number; zoom: number } | null>(null);
+  const [places, setPlaces] = useState<PlaceResult[]>([]);
+  const [placeAddrLoading, setPlaceAddrLoading] = useState(false);
+  const [city, setCity] = useState(() => homeCity().name);
+  useEffect(() => onHomeCity((c) => setCity(c.name)), []);
   const [dbError, setDbError] = useState('');
   const [view, setView] = useState<View>({ kind: 'none' });
   const [confirmDel, setConfirmDel] = useState<Mission | null>(null);
@@ -65,27 +97,37 @@ export default function App() {
   const formGuard = useRef<(() => boolean) | null>(null); // false = le formulaire garde la main (saisie à confirmer)
   const viewRef = useRef(view);
   viewRef.current = view;
-  const pushed = useRef(false);
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  const pushed = useRef(0);   // entrées d'historique posées par l'appli (onglet, puis vue au premier plan)
+  const ignorePop = useRef(0);
+  const viewOpen = view.kind !== 'none' && view.kind !== 'flying';
+  const depth = (tab !== 'map' ? 1 : 0) + (viewOpen ? 1 : 0);
   useEffect(() => {
-    const open = view.kind !== 'none' && view.kind !== 'flying';
-    if (open && !pushed.current) {
-      history.pushState({ repere: 'vue' }, '');
-      pushed.current = true;
-    } else if (!open && pushed.current) {
-      pushed.current = false;
-      if (history.state?.repere === 'vue') history.back();
+    if (depth > pushed.current) {
+      for (let i = pushed.current; i < depth; i++) history.pushState({ repere: 'vue' }, '');
+      pushed.current = depth;
+    } else if (depth < pushed.current) {
+      const n = pushed.current - depth;
+      pushed.current = depth;
+      if (history.state?.repere === 'vue') { ignorePop.current++; history.go(-n); }
     }
-  }, [view.kind]);
+  }, [depth]);
   useEffect(() => {
     const onPop = () => {
-      if (!pushed.current) return;
+      if (ignorePop.current > 0) { ignorePop.current--; return; }
+      if (pushed.current === 0) return;
+      pushed.current--;
       const v = viewRef.current;
-      if (v.kind === 'form' && formGuard.current && !formGuard.current()) {
-        history.pushState({ repere: 'vue' }, ''); // saisie en cours : on reste, le formulaire demande confirmation
-        return;
-      }
-      pushed.current = false;
-      setView(v.kind === 'form' && v.editId ? { kind: 'detail', id: v.editId } : { kind: 'none' });
+      const open = v.kind !== 'none' && v.kind !== 'flying';
+      if (open) {
+        if (v.kind === 'form' && formGuard.current && !formGuard.current()) {
+          history.pushState({ repere: 'vue' }, ''); // saisie en cours : on reste, le formulaire demande confirmation
+          pushed.current++;
+          return;
+        }
+        setView(v.kind === 'form' && v.editId ? { kind: 'detail', id: v.editId } : { kind: 'none' });
+      } else if (tabRef.current !== 'map') setTab('map');
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -95,7 +137,16 @@ export default function App() {
     loadMissions()
       .then(async (m) => {
         const real = await purgeLegacyDemo(m);
-        setMissions(demoHidden() ? real : [...real, demoMission()]);
+        const all = demoHidden() ? real : [...real, demoMission()];
+        setMissions(all);
+        // Lien direct vers une mission : la carte démarre sur elle (pas de passage par la ville ni le globe).
+        const target = deepLink ? all.find((x) => x.id === deepLink) : null;
+        if (target) {
+          setInitialFocus({ lng: target.place.lng, lat: target.place.lat, zoom: target.place.precision === 'commune' ? 13 : 16 });
+          pendingFocus.current = target.id;
+          setView({ kind: 'detail', id: target.id });
+        } else if (deepLink) setToast('Cette mission n’existe pas sur cet appareil.');
+        if (deepLink) clearUrlParam('m');
       })
       .catch((e) => setDbError(`Stockage local indisponible : ${(e as Error).message}`))
       .finally(() => setLoaded(true));
@@ -151,13 +202,14 @@ export default function App() {
   );
 
   const openDetail = useCallback((m: Mission) => {
-    pendingFocus.current = m.id;
+    pendingFocus.current = tabRef.current === 'map' ? m.id : null; // depuis l'agenda, la carte ne bouge pas
     setView({ kind: 'detail', id: m.id });
   }, []);
 
   /** Trajet continu vers la mission (globe → quartier), puis la fiche remonte. */
   const SHEET_GUESS = 330; // hauteur approximative de la fiche, pour cadrer le lieu au-dessus
   const flyTo = useCallback((m: Mission) => {
+    setTab('map');
     const map = mapRef.current;
     if (!map) return openDetail(m);
     setView({ kind: 'flying', id: m.id });
@@ -199,6 +251,8 @@ export default function App() {
   async function handleSave(m: Mission, isNew: boolean) {
     await persist(m);
     setToast(isNew ? 'Mission enregistrée' : 'Modifications enregistrées');
+    showPlaces([]);
+    if (tabRef.current === 'agenda') { openDetail(m); return; } // on reste dans l'agenda, la fiche s'ouvre
     flyTo(m); // le formulaire se ferme, la carte rejoint le lieu, puis la fiche s'ouvre
   }
 
@@ -233,38 +287,88 @@ export default function App() {
     } else setView({ kind: 'group', ids });
   }
 
+  const onMapStatus = useCallback((s: { mapError: boolean }) => setMapError(s.mapError), []);
+  // ---- Lieux publics ----
+  const showPlaces = useCallback((list: PlaceResult[], sel: string | null = null) => {
+    setPlaces(list);
+    mapRef.current?.setPlaces(list, sel);
+  }, []);
+  const zone = useCallback((): SearchZone => {
+    const v = mapRef.current?.view() ?? { lng: homeCity().lng, lat: homeCity().lat, zoom: 12 };
+    return { ...v, label: v.zoom >= 9 ? 'la zone affichée' : 'la région affichée' };
+  }, []);
+  const openPlace = useCallback((p: PlaceResult) => {
+    setView({ kind: 'place', p });
+    mapRef.current?.setPlaces(places.some((x) => x.id === p.id) ? places : [...places, p], p.id);
+    mapRef.current?.flyToPoint(p.lng, p.lat, Math.max(mapRef.current.view().zoom, p.kind === 'city' ? 12 : 16), -(SHEET_GUESS - 60) / 2);
+    if (!p.address && p.kind !== 'city') {
+      setPlaceAddrLoading(true);
+      reverse(p.lng, p.lat)
+        .then((r) => {
+          if (!r) return;
+          const address = r.kind === 'address' ? [r.name, r.address].filter(Boolean).join(', ') : r.address || r.name;
+          setView((v) => (v.kind === 'place' && v.p.id === p.id ? { kind: 'place', p: { ...v.p, address: address || r.name, city: r.city, postcode: r.postcode, country: r.country } } : v));
+        })
+        .catch(() => { /* l'adresse reste « non fournie » */ })
+        .finally(() => setPlaceAddrLoading(false));
+    }
+  }, [places]);
+  const closeSearch = () => { showPlaces([]); setView({ kind: 'none' }); };
+  const newMission = (date?: string, place?: MissionPlace) => setView({ kind: 'form', editId: null, date, place });
+
   const editing = view.kind === 'form' && view.editId ? missions.find((m) => m.id === view.editId) ?? null : null;
   const groupMissions = view.kind === 'group' ? missions.filter((m) => view.ids.includes(m.id)).sort(byStart) : [];
 
+  const onMapTab = tab === 'map';
+  const searchOpen = view.kind === 'search';
+  const quiet = view.kind === 'none' && onMapTab; // carte « au repos » : commandes visibles
+
   return (
-    <div className="app" style={{ ['--dock' as string]: `${dockH}px` }}>
-      <MapView ref={mapRef} missions={onMap} selectedId={selectedId} nextId={upcoming[0]?.id ?? null} bottomInset={dockH + 92} getTopInset={getTopInset} onSelect={onMarker}
-        onStatus={useCallback((s: { mapError: boolean }) => setMapError(s.mapError), [])} onTilt={setTilted} />
+    <div className={`app app--${tab}`} style={{ ['--dock' as string]: `${dockH}px` }}>
+      {loaded && (
+        <MapView ref={mapRef} missions={onMap} selectedId={onMapTab ? selectedId : null} nextId={upcoming[0]?.id ?? null} bottomInset={dockH + 92} getTopInset={getTopInset} onSelect={onMarker}
+          onStatus={onMapStatus} onTilt={setTilted}
+          onPlace={openPlace} initialFocus={initialFocus} />
+      )}
 
-      <div className="topleft">
-        <Upcoming ref={panelRef} missions={upcoming} collapsed={panelCollapsed} onToggle={togglePanel} today={today}
-          onOpen={flyTo} onSeeAll={() => setView({ kind: 'list', tab: 'upcoming' })} onNew={() => setView({ kind: 'form', editId: null })} />
-        {sim && (
-          <span className="status-chip status-chip--dev" role="status" data-testid="sim-chip">
-            <UiIcon name="auto" size={14} /> Lumière simulée · {sim}
-          </span>
-        )}
-        {(!online || mapError) && (
-          <span className="status-chip" role="status" data-testid="net-status">
-            <UiIcon name="wifiOff" size={16} />
-            {!online ? 'Hors connexion : carte et recherche indisponibles. Vos missions restent accessibles.' : 'Carte indisponible pour le moment. Vos missions restent accessibles.'}
-          </span>
-        )}
-      </div>
+      {onMapTab && !searchOpen && (
+        <div className="topleft">
+          <Upcoming ref={panelRef} missions={upcoming} collapsed={panelCollapsed} onToggle={togglePanel} today={today}
+            onOpen={flyTo} onSeeAll={() => setView({ kind: 'list', tab: 'upcoming' })} onNew={() => newMission()} />
+          {sim && (
+            <span className="status-chip status-chip--dev" role="status" data-testid="sim-chip">
+              <UiIcon name="auto" size={14} /> Lumière simulée · {sim}
+            </span>
+          )}
+          {(!online || mapError) && (
+            <span className="status-chip" role="status" data-testid="net-status">
+              <UiIcon name="wifiOff" size={16} />
+              {!online ? 'Hors connexion : carte et recherche indisponibles. Vos missions restent accessibles.' : 'Carte indisponible pour le moment. Vos missions restent accessibles.'}
+            </span>
+          )}
+        </div>
+      )}
 
-      <button type="button" className={`optbtn${view.kind === 'menu' ? ' is-on' : ''}`} aria-haspopup="dialog" aria-expanded={view.kind === 'menu'}
-        onClick={() => setView(view.kind === 'menu' ? { kind: 'none' } : { kind: 'menu' })}>
-        <UiIcon name="more" size={18} /><span>Options</span>
-      </button>
+      {onMapTab && !searchOpen && (
+        <div className="topright">
+          <button type="button" className="optbtn optbtn--search" onClick={() => setView({ kind: 'search' })} data-testid="open-search" aria-label="Rechercher un lieu">
+            <UiIcon name="search" size={18} /><span>Rechercher</span>
+          </button>
+          <button type="button" className={`optbtn optbtn--icon${view.kind === 'menu' ? ' is-on' : ''}`} aria-haspopup="dialog" aria-expanded={view.kind === 'menu'}
+            aria-label="Options" onClick={() => setView(view.kind === 'menu' ? { kind: 'none' } : { kind: 'menu' })}>
+            <UiIcon name="more" size={18} />
+          </button>
+        </div>
+      )}
 
-      <div className={`mapctl${view.kind === 'none' ? '' : ' is-hidden'}`} role="group" aria-label="Commandes de la carte">
-        <button type="button" className="mapctl__btn" onClick={() => mapRef.current?.recenter()} aria-label="Recentrer sur Tours et Ballan-Miré">
-          <UiIcon name="target" size={18} /><span>Recentrer</span>
+      {searchOpen && (
+        <PlaceSearch zone={zone} onClose={closeSearch} onPick={openPlace} onResults={(l) => showPlaces(l)}
+          onCategory={(cat, where) => mapRef.current ? mapRef.current.categoryIn(cat, where) : Promise.resolve({ places: [], zoneLabel: '' })} />
+      )}
+
+      <div className={`mapctl${quiet || searchOpen ? '' : ' is-hidden'}`} role="group" aria-label="Commandes de la carte">
+        <button type="button" className="mapctl__btn" onClick={() => mapRef.current?.recenter()} aria-label={`Recentrer sur ${city}`} data-testid="home-btn">
+          <UiIcon name="home" size={18} /><span>Ma ville</span>
         </button>
         <button type="button" className={`mapctl__btn${tilted ? ' is-on' : ''}`} onClick={() => mapRef.current?.toggleTilt()} aria-pressed={tilted}
           aria-label={tilted ? 'Revenir à la vue à plat' : 'Incliner la vue (bâtiments en volume)'}>
@@ -275,34 +379,55 @@ export default function App() {
         </button>
       </div>
 
-      <nav className={`dock${view.kind === 'none' ? '' : ' dock--under'}`} aria-label="Action principale">
-        <button type="button" className="cta" onClick={() => setView({ kind: 'form', editId: null })}>
+      <div className={`dock${quiet ? '' : ' dock--under'}`}>
+        <button type="button" className="cta" onClick={() => newMission()}>
           <span className="cta__plus" aria-hidden="true"><UiIcon name="plus" size={18} /></span><span>Nouvelle mission</span>
         </button>
+      </div>
+
+      {tab === 'agenda' && (
+        <Agenda missions={missions} onOpen={openDetail} onNew={(d) => newMission(d)} />
+      )}
+      {tab === 'friends' && (
+        <Friends incoming={incoming} onIncomingDone={() => { setIncoming(null); clearUrlParam('invite'); }} toast={setToast} />
+      )}
+
+      <nav className={`tabbar${viewOpen && view.kind !== 'menu' ? ' tabbar--under' : ''}`} aria-label="Navigation principale">
+        {([['map', 'Carte', 'map'], ['agenda', 'Agenda', 'calendar'], ['friends', 'Amis', 'users']] as const).map(([id, label, icon]) => (
+          <button key={id} type="button" className={`tabbar__btn${tab === id ? ' is-on' : ''}`} aria-current={tab === id ? 'page' : undefined}
+            data-testid={`tab-${id}`} onClick={() => { setView({ kind: 'none' }); if (id !== 'map') showPlaces([]); setTab(id); }}>
+            <UiIcon name={icon} size={20} /><span>{label}</span>
+          </button>
+        ))}
       </nav>
 
       {view.kind === 'flying' && selected && <FlightHud m={selected} />}
-      {detailOpen && selected && <Tether />}
+      {detailOpen && selected && onMapTab && <Tether />}
       {detailOpen && selected && (
         <MissionDetail key={selected.id} m={selected} onClose={() => setView({ kind: 'none' })} onHeight={onDetailHeight}
           onEdit={() => setView({ kind: 'form', editId: selected.id })}
+          onShowMap={onMapTab ? undefined : () => flyTo(selected)}
           onDone={() => handleDone(selected)} onDelete={() => setConfirmDel(selected)} />
+      )}
+      {view.kind === 'place' && (
+        <PlaceSheet key={view.p.id} p={view.p} loadingAddress={placeAddrLoading} onHeight={() => {}}
+          onClose={() => { mapRef.current?.setPlaces(places, null); setView(places.length ? { kind: 'search' } : { kind: 'none' }); }}
+          onCreate={() => newMission(undefined, placeToMission(view.p))} />
       )}
       {view.kind === 'list' && (
         <MissionList upcoming={upcoming} past={active.filter((m) => m.startsAt < nowIso).reverse()} done={done} initialTab={view.tab ?? 'upcoming'}
-          onClose={() => setView({ kind: 'none' })} onOpen={flyTo} onNew={() => setView({ kind: 'form', editId: null })} />
+          onClose={() => setView({ kind: 'none' })} onOpen={flyTo} onNew={() => newMission()} />
       )}
       {view.kind === 'menu' && (
-        <OptionsMenu onClose={() => setView({ kind: 'none' })}
+        <OptionsMenu onClose={() => setView({ kind: 'none' })} onHome={() => mapRef.current?.recenter()}
           onAll={() => setView({ kind: 'list', tab: 'upcoming' })} onHistory={() => setView({ kind: 'list', tab: 'done' })} />
       )}
       {view.kind === 'group' && (
         <GroupList missions={groupMissions} onClose={() => setView({ kind: 'none' })} onOpen={flyTo} />
       )}
 
-
       {view.kind === 'form' && (
-        <MissionForm key={view.editId ?? 'new'} initial={editing} guard={formGuard}
+        <MissionForm key={view.editId ?? 'new'} initial={editing} guard={formGuard} prefill={view.editId ? null : { date: view.date, place: view.place }}
           onCancel={() => setView(editing ? { kind: 'detail', id: editing.id } : { kind: 'none' })} onSave={handleSave} />
       )}
 

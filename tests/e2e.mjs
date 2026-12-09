@@ -18,12 +18,9 @@ const shot = (n) => page.screenshot({ path: `${OUT}-${n}.png` });
 
 await page.goto(URL0);
 await idle(); await page.waitForTimeout(1500);
-await shot('00-globe');
-ok(await page.evaluate(() => window.__map.getProjection()?.type === 'globe' && window.__map.getZoom() < 2), 'Ouverture sur le globe');
-// L'appli s'ouvre sur le globe : « Recentrer » ramène au cadrage Tours – Ballan-Miré.
-await page.getByRole('button', { name: /^Recentrer/ }).click();
-await page.waitForTimeout(1500); await idle(); await page.waitForTimeout(1000);
 await shot('01-home');
+// L'appli s'ouvre directement au-dessus de « Ma ville » (Ballan-Miré par défaut), sans passer par le globe.
+ok(await page.evaluate(() => window.__map.getZoom() > 9), 'Ouverture au-dessus de la ville, pas sur le globe');
 
 // 1. Tours et Ballan-Miré visibles au-dessus de la barre de commandes
 const vis = await page.evaluate(() => {
@@ -32,9 +29,9 @@ const vis = await page.evaluate(() => {
   return Object.fromEntries(Object.entries(pts).map(([k, p]) => { const s = m.project(p); return [k, { x: Math.round(s.x), y: Math.round(s.y), inside: s.x > 0 && s.x < innerWidth && s.y > 60 && s.y < dock }]; }));
 });
 log('positions écran', JSON.stringify(vis));
-ok(vis.Tours.inside && vis['Ballan-Miré'].inside, 'Tours et Ballan-Miré visibles au lancement (390×844)');
+ok(vis['Ballan-Miré'].inside, 'Ballan-Miré visible au lancement (390×844)');
 const labels = await page.evaluate(() => window.__map.queryRenderedFeatures({ layers: ['place-city', 'place-town', 'place-village'] }).map((f) => f.properties['name:fr'] || f.properties.name));
-ok(labels.includes('Tours') && labels.includes('Ballan-Miré'), `Étiquettes rendues : ${labels.filter((l) => /Tours|Ballan/.test(l)).join(', ')}`);
+ok(labels.includes('Ballan-Miré'), `Étiquettes rendues : ${labels.filter((l) => /Tours|Ballan/.test(l)).join(', ')}`);
 
 // 2. Rue Nationale et place Jean-Jaurès
 await page.evaluate(() => window.__map.jumpTo({ center: [0.6885, 47.3905], zoom: 16 }));
@@ -58,10 +55,10 @@ await idle(); await page.waitForTimeout(1000); await shot('04-monde');
 ok(await page.evaluate(() => window.__map.getZoom() < 1), 'Dézoom jusqu’à l’échelle mondiale');
 
 // Recentrer
-await page.getByRole('button', { name: /^Recentrer/ }).click();
-await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /^Recentrer sur/ }).click();
+await page.waitForTimeout(4000);
 const c = await page.evaluate(() => window.__map.getCenter());
-ok(Math.abs(c.lng - 0.65) < 0.05 && Math.abs(c.lat - 47.375) < 0.05, `Recentrer revient au cadrage (${c.lng.toFixed(3)}, ${c.lat.toFixed(3)})`);
+ok(Math.abs(c.lng - 0.608) < 0.03 && Math.abs(c.lat - 47.349) < 0.03, `« Ma ville » revient au cadrage (${c.lng.toFixed(3)}, ${c.lat.toFixed(3)})`);
 
 // 4. Mission « Ballan-Miré » seul
 async function createMission({ title, query, pickText, date, time, cat, icon, note }) {
@@ -182,6 +179,7 @@ await page.getByRole('button', { name: 'Fermer' }).click();
 await page.waitForTimeout(400);
 const grp = page.locator('.pin[aria-label="2 missions à cet endroit"]');
 ok(await grp.count() === 1, 'Deux missions au même lieu → un repère groupé');
+await page.evaluate(() => window.__map.jumpTo({ center: [0.60577, 47.33468], zoom: 16 })); await page.waitForTimeout(500);
 await grp.click();
 ok((await page.getByTestId('group-list').locator('.row__title').allTextContents()).length === 2, 'Le repère groupé ouvre la liste correspondante');
 await shot('09-groupe');

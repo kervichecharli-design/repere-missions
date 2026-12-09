@@ -33,6 +33,7 @@
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
   --land: #111827;
+  --tabbar: 60px;
   font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-feature-settings: 'cv11', 'ss01', 'tnum';
   color-scheme: dark;
@@ -141,8 +142,8 @@ h2 { font-weight: 600; letter-spacing: -0.015em; }
 }
 
 /* ---------- Commandes MapLibre ---------- */
-.maplibregl-ctrl-bottom-right { bottom: calc(var(--sab) + 2px) !important; right: var(--sar) !important; z-index: 4; }
-.maplibregl-ctrl-bottom-left { bottom: calc(var(--sab) + 40px) !important; left: var(--sal) !important; z-index: 4; }
+.maplibregl-ctrl-bottom-right { bottom: calc(var(--sab) + var(--tabbar) + 2px) !important; right: var(--sar) !important; z-index: 4; }
+.maplibregl-ctrl-bottom-left { bottom: calc(var(--sab) + var(--tabbar) + 40px) !important; left: var(--sal) !important; z-index: 4; }
 .maplibregl-ctrl-bottom-left .maplibregl-ctrl-scale { margin: 0 0 4px 10px; }
 .maplibregl-ctrl-attrib { font: 400 10px/1.4 'Inter', system-ui, sans-serif; }
 .maplibregl-ctrl-attrib.maplibregl-compact { background: rgba(10, 15, 27, 0.7); color: #c3cbda; }
@@ -155,9 +156,13 @@ h2 { font-weight: 600; letter-spacing: -0.015em; }
 /* ---------- Balises : pastille pastel illustrée, tige fine, point au sol ----------
    La zone tactile (48 × 64) est plus grande que le dessin (34 px). */
 .pin {
-  position: relative; width: 48px; height: 64px; padding: 0; border: 0; background: none; /* position : .maplibregl-marker */
+  position: absolute; width: 48px; height: 64px; padding: 0; border: 0; background: none;
+  /* absolute obligatoire : en « relative », chaque balise se décalait de la largeur des balises précédentes (flux du DOM). */
   --c: #ffc4b0; --head: 34px; --stem: 13px;
-  transition: transform .3s var(--ease);
+  /* Jamais de transition ni de transform sur .pin : MapLibre y écrit la position à chaque image.
+     Une transition faisait « flotter » le repère jusqu'à 70 px derrière la carte. Les animations
+     ne touchent que les éléments intérieurs, autour du point d'ancrage. */
+  transition: none !important;
 }
 .pin__head {
   position: absolute; left: 50%; bottom: calc(var(--stem) + 3px); width: var(--head); height: var(--head); margin-left: calc(var(--head) / -2);
@@ -169,11 +174,11 @@ h2 { font-weight: 600; letter-spacing: -0.015em; }
 }
 .pin__head svg { width: 72%; height: 72%; }
 .pin__stem {
-  position: absolute; left: 50%; bottom: 3px; width: 2px; height: var(--stem); margin-left: -1px; border-radius: 1px;
+  position: absolute; left: 50%; bottom: 0; width: 2px; height: calc(var(--stem) + 3px); margin-left: -1px; border-radius: 1px;
   background: #fff; box-shadow: 0 0 0 .75px rgba(20, 18, 40, .35); transition: height .3s var(--ease);
 }
 .pin__foot {
-  position: absolute; left: 50%; bottom: 0; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%;
+  position: absolute; left: 50%; bottom: -3.5px; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%;
   background: var(--c); box-shadow: 0 0 0 1.5px #fff, 0 1px 3px rgba(10,8,30,.4);
 }
 .pin__count {
@@ -192,7 +197,7 @@ h2 { font-weight: 600; letter-spacing: -0.015em; }
 .pin--sel .pin__stem { background: var(--coral); box-shadow: 0 0 0 .75px rgba(255,255,255,.8); }
 .pin--sel .pin__foot { background: var(--coral); box-shadow: 0 0 0 2px #fff, 0 0 12px rgba(255,122,89,.9); }
 .pin--sel .pin__ret {
-  display: block; position: absolute; left: 50%; bottom: -13px; width: 64px; height: 32px; margin-left: -32px; pointer-events: none;
+  display: block; position: absolute; left: 50%; bottom: -16px; width: 64px; height: 32px; margin-left: -32px; pointer-events: none;
   border-radius: 50%; border: 1.5px solid rgba(255,122,89,.85);
   animation: ret 2.4s var(--ease) infinite;
 }
@@ -222,7 +227,7 @@ h2 { font-weight: 600; letter-spacing: -0.015em; }
 
 /* ---------- Bandeau de trajet (pendant la descente globe → rue) ---------- */
 .hud {
-  position: absolute; z-index: 7; left: 50%; bottom: calc(var(--sab) + 50px); transform: translateX(-50%);
+  position: absolute; z-index: 7; left: 50%; bottom: calc(var(--sab) + var(--tabbar) + 50px); transform: translateX(-50%);
   width: min(360px, calc(100vw - 24px)); padding: 10px 14px 10px 12px; border-radius: 16px;
   display: grid; grid-template-columns: auto 1fr; column-gap: 12px; row-gap: 6px; align-items: center;
   background: linear-gradient(180deg, var(--glass-hi), transparent 40%), var(--glass);
@@ -242,7 +247,7 @@ h2 { font-weight: 600; letter-spacing: -0.015em; }
 
 /* ---------- Action principale (bas, zone du pouce) ---------- */
 .dock {
-  position: absolute; left: 50%; bottom: calc(var(--sab) + 50px); z-index: 6; transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: calc(var(--sab) + var(--tabbar) + 46px); z-index: 6; transform: translateX(-50%);
   transition: opacity .2s ease, transform .25s var(--ease);
 }
 .dock--under { opacity: 0; pointer-events: none; transform: translate(-50%, 14px); }
@@ -260,7 +265,7 @@ h2 { font-weight: 600; letter-spacing: -0.015em; }
 
 /* ---------- Commandes de la carte (groupe distinct, à droite) ---------- */
 .mapctl {
-  position: absolute; right: calc(var(--sar) + 10px); bottom: calc(var(--sab) + 122px); z-index: 5;
+  position: absolute; right: calc(var(--sar) + 10px); bottom: calc(var(--sab) + var(--tabbar) + 114px); z-index: 5;
   display: grid; border-radius: 16px; overflow: hidden; transition: opacity .2s ease;
   background: linear-gradient(180deg, var(--glass-hi), transparent 40%), var(--glass);
   backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
@@ -527,9 +532,153 @@ input::-webkit-calendar-picker-indicator { filter: invert(0.75); }
 }
 .toast--err { background: #4a1d29; color: #ffe4e8; }
 
+/* ---------- Navigation principale : Carte · Agenda · Amis ---------- */
+.tabbar {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 9; height: calc(var(--tabbar) + var(--sab));
+  padding: 0 calc(var(--sar) + 8px) var(--sab) calc(var(--sal) + 8px); display: grid; grid-template-columns: repeat(3, 1fr);
+  background: linear-gradient(180deg, var(--glass-hi), transparent 40%), rgba(10, 15, 27, .9);
+  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border-top: 1px solid var(--line);
+  transition: transform .25s var(--ease), opacity .2s ease;
+}
+.tabbar--under { transform: translateY(100%); opacity: 0; pointer-events: none; }
+.tabbar__btn {
+  border: 0; background: transparent; color: var(--ink-3); display: grid; justify-items: center; align-content: center; gap: 3px;
+  font-size: 11.5px; font-weight: 500; position: relative;
+}
+.tabbar__btn.is-on { color: var(--ink); }
+.tabbar__btn.is-on::before { content: ''; position: absolute; top: 0; width: 28px; height: 2px; border-radius: 0 0 2px 2px; background: var(--coral); }
+.tabbar__btn.is-on .ico { color: var(--coral-2); }
+
+/* Haut droite (carte) : recherche + options (petit bouton rond) */
+.topright { position: absolute; z-index: 7; top: calc(var(--sat) + 10px); right: calc(var(--sar) + 10px); display: grid; gap: 8px; justify-items: end; }
+.topright .optbtn { position: static; }
+.optbtn--icon { width: 40px; padding: 0; justify-content: center; }
+.optbtn--search .ico { color: var(--ink); }
+@media (max-width: 370px) { .optbtn--search span { display: none; } .optbtn--search { width: 40px; padding: 0; justify-content: center; } }
+
+/* ---------- Écrans Agenda et Amis (la carte reste montée dessous) ---------- */
+.screen {
+  position: absolute; inset: 0 0 calc(var(--tabbar) + var(--sab)) 0; z-index: 8; display: flex; flex-direction: column;
+  background: radial-gradient(120% 60% at 50% 0%, #121a2e 0%, var(--surface) 60%); animation: fade .18s ease;
+}
+.screen__head {
+  display: flex; align-items: center; gap: 10px; padding: calc(var(--sat) + 12px) calc(var(--sar) + 16px) 10px calc(var(--sal) + 16px);
+  border-bottom: 1px solid var(--line);
+}
+.screen__head h2 { margin: 0; font-size: 22px; flex: 1; }
+.screen__body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px calc(var(--sar) + 16px) 24px calc(var(--sal) + 16px); display: grid; gap: 12px; align-content: start; }
+.screen__h { margin: 10px 0 0; font-size: 10.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+.screen__n { color: var(--ink-3); margin-left: 4px; }
+.screen__note { margin: 4px 0 0; font-size: 12px; color: var(--ink-3); display: flex; gap: 6px; }
+.screen__me { margin: 0; color: var(--ink-2); font-size: 13.5px; }
+.screen__me strong { color: var(--ink); }
+.seg--2 { grid-template-columns: 1fr 1fr; margin: 0; }
+.seg--2 .seg__opt { min-height: 34px; padding: 0 10px; }
+.card { background: var(--surface-2); border: 1px solid var(--line); border-radius: 16px; }
+.card--pad { padding: 14px; display: grid; gap: 10px; }
+.card--invite { border-color: rgba(255, 122, 89, .35); background: linear-gradient(180deg, var(--coral-soft), transparent 70%), var(--surface-2); justify-items: start; }
+.card__title { margin: 0; font-size: 16px; font-weight: 600; }
+.card__text { margin: 0; color: var(--ink-2); font-size: 13.5px; line-height: 1.45; }
+.card__actions { display: flex; gap: 8px; justify-content: flex-end; width: 100%; }
+.card__link { display: block; font: 500 12px/1.4 ui-monospace, monospace; color: var(--ink-2); background: var(--surface); border: 1px dashed var(--line-2); border-radius: 10px; padding: 8px 10px; overflow-wrap: anywhere; }
+.empty--card { background: var(--surface-2); border: 1px solid var(--line); border-radius: 16px; padding: 22px 14px; }
+.friend { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; min-height: 56px; }
+.friend__name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; color: #2a2840; background: radial-gradient(circle at 35% 30%, #fff, #cbb8ff); }
+.invite-row { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 8px; min-height: 54px; }
+.invite-row__main { display: grid; line-height: 1.3; }
+.invite-row__main small { color: var(--ink-3); font-size: 12px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; }
+.dot--wait { background: #e9c58a; }
+.dot--ok { background: var(--ok); }
+.dot--off { background: var(--ink-3); }
+
+/* Agenda */
+.cta--fab { position: absolute; right: calc(var(--sar) + 14px); bottom: 14px; z-index: 2; min-height: 50px; }
+.agenda { padding-bottom: 84px; }
+.day { display: grid; gap: 6px; }
+.day__title { margin: 6px 0 0; font-size: 13px; font-weight: 400; color: var(--ink-2); }
+.day__title strong { color: var(--ink); font-weight: 600; }
+.day--today .day__title strong { color: var(--coral-2); }
+.day__list { list-style: none; margin: 0; padding: 0; background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.day__list li + li { border-top: 1px solid var(--line); }
+.day--today .day__list { border-color: rgba(255, 122, 89, .3); }
+.day__empty { margin: 0; color: var(--ink-3); font-size: 13px; }
+.day--sel { padding-top: 6px; border-top: 1px solid var(--line); justify-items: start; }
+.day--sel .day__list { width: 100%; }
+.aline { width: 100%; min-height: 58px; display: grid; grid-template-columns: 46px auto 1fr; gap: 10px; align-items: center; padding: 8px 12px 8px 10px; border: 0; background: transparent; text-align: left; }
+.aline:active { background: rgba(255,255,255,.04); }
+.aline__time { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.aline__main { display: grid; line-height: 1.3; }
+.aline__title { font-weight: 500; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aline__place { color: var(--ink-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.month { background: var(--surface-2); border: 1px solid var(--line); border-radius: 16px; padding: 8px; }
+.month__head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 6px; }
+.month__grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.month__wd { text-align: center; font-size: 10.5px; color: var(--ink-3); font-weight: 600; padding: 4px 0; }
+.month__day { position: relative; min-height: 42px; border: 0; border-radius: 10px; background: transparent; font-size: 14px; display: grid; place-items: center; padding-bottom: 6px; }
+.month__day.is-past { color: var(--ink-3); }
+.month__day.is-today { color: var(--coral-2); font-weight: 700; }
+.month__day.is-sel { background: #f3f5f9; color: #0b1020; font-weight: 600; }
+.month__dots { position: absolute; bottom: 5px; display: flex; gap: 2px; }
+.month__dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--c); }
+.iconbtn--plain { border: 0; width: 40px; height: 40px; }
+.rot90 { transform: rotate(90deg); }
+.rot-90 { transform: rotate(-90deg); }
+
+/* ---------- Recherche de lieux ---------- */
+.psearch {
+  position: absolute; z-index: 9; top: calc(var(--sat) + 10px); left: calc(var(--sal) + 10px); right: calc(var(--sar) + 10px);
+  max-width: 520px; margin: 0 auto; display: grid; gap: 8px; animation: pop .18s var(--ease);
+}
+.psearch__bar {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border-radius: 22px;
+  background: var(--surface); border: 1px solid var(--line-2); box-shadow: var(--shadow);
+}
+.psearch__bar > .ico { color: var(--ink-2); }
+.psearch__input { border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 16px; min-height: 40px; outline: none; }
+.psearch__input::placeholder { color: var(--ink-3); }
+.psearch__chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding: 0 10px; }
+.psearch__chips::-webkit-scrollbar { display: none; }
+.chip--sm { min-height: 32px; font-size: 12.5px; background: var(--glass); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); color: var(--ink); }
+.psearch__panel {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 8px 12px 10px;
+  max-height: min(46vh, 360px); overflow-y: auto; display: grid; gap: 4px;
+}
+.psearch__status { margin: 2px 0; font-size: 12.5px; color: var(--ink-2); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.psearch__list { list-style: none; margin: 0; padding: 0; }
+.psearch__list li + li { border-top: 1px solid var(--line); }
+.presult { width: 100%; min-height: 52px; display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; border: 0; background: transparent; text-align: left; padding: 6px 0; }
+.presult__main { display: grid; line-height: 1.3; }
+.presult__main strong { font-weight: 500; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.presult__main small { color: var(--ink-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Lieu public : rond sombre cerclé de blanc (jamais une balise de mission) */
+.pmark { width: 16px; height: 16px; border-radius: 50%; background: #2a2840; border: 2.5px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25); flex: none; }
+.pmark--sm { width: 12px; height: 12px; border-width: 2px; }
+.sheet--place .invite__kicker { display: flex; align-items: center; gap: 8px; }
+
+/* ---------- Formulaire : aperçu du lieu, repère déplaçable ---------- */
+.pfix { display: grid; gap: 6px; margin-top: 4px; }
+.ppreview { height: 170px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line-2); background: #e9e8ee; }
+.pfix__note { margin: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); }
+.tag--lieu { color: #b9a6ff; border-color: rgba(185, 166, 255, .35); }
+.pdrag { width: 40px; height: 52px; position: relative; cursor: grab; touch-action: none; }
+.pdrag__head { position: absolute; left: 50%; top: 2px; width: 30px; height: 30px; margin-left: -15px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--coral); border: 3px solid #fff; box-shadow: 0 4px 10px rgba(0,0,0,.3); }
+.pdrag__foot { position: absolute; left: 50%; bottom: -4px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #2a2840; border: 2px solid #fff; }
+
+/* ---------- Ma ville (Options) ---------- */
+.homecity { display: grid; gap: 6px; padding: 0 6px; }
+.homecity .menu__label { margin: 4px 4px 0; }
+.homecity__cur { margin: 0 4px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; }
+.homecity__cur span { color: var(--ink-3); font-size: 12px; }
+.homecity__form { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+.input--sm { min-height: 40px; padding: 8px 12px; font-size: 16px; }
+.homecity__list { list-style: none; margin: 0; padding: 0; }
+.menu { max-height: calc(100dvh - var(--sat) - 70px); overflow-y: auto; }
+
 @media (prefers-reduced-motion: reduce) {
   .sheet, .menu, .menuscrim, .popmenu, .modal { animation: none; }
-  .pin, .pin__head, .pin__stem, .dock, .up__chev { transition: none; }
+  .pin__head, .pin__stem, .dock, .up__chev { transition: none; }
   .pin--sel .pin__ret, .hud, .hud__lock, .pin--land .pin__head, .pin--land .pin__foot::after { animation: none; }
 }
 

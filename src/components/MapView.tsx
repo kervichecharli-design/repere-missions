@@ -4,7 +4,10 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { buildStyle, FIRST_LABEL_LAYER, mixPalette, type Palette } from '../lib/mapStyle';
 import { lightNow, MERC_MAX_LAT, nightness, onLightChange, shadeImage, sunAltitude, themeMode } from '../lib/sun';
-import { homeBounds, homeCenter, MAP_STYLE_URL } from '../lib/config';
+import { MAP_STYLE_URL } from '../lib/config';
+import { homeCity, homeView } from '../lib/home';
+import { poiLabel, poiMatches, type PlaceResult, type PoiCategory } from '../lib/poi';
+import type * as GeoJSON from 'geojson';
 import { illusSvg } from '../lib/icons';
 import { categoryOf, type Mission } from '../lib/types';
 
@@ -25,6 +28,13 @@ export interface MapHandle {
   map: () => maplibregl.Map | null;
   /** Bascule vue inclinée (bâtiments en volume) ↔ vue à plat. */
   toggleTilt: () => void;
+  /** Vol simple vers un point (lieu public, aperçu). */
+  flyToPoint: (lng: number, lat: number, zoom?: number, offsetY?: number) => void;
+  /** Repères publics (résultats de recherche). */
+  setPlaces: (places: PlaceResult[], selectedId?: string | null) => void;
+  /** Lieux d'une catégorie dans une ville donnée ou dans la zone visible (lus dans les tuiles). */
+  categoryIn: (cat: PoiCategory, city: PlaceResult | null) => Promise<{ places: PlaceResult[]; zoneLabel: string }>;
+  view: () => { lng: number; lat: number; zoom: number };
 }
 
 interface Props {
@@ -36,6 +46,10 @@ interface Props {
   onSelect: (ids: string[]) => void;
   onStatus: (s: { mapError: boolean }) => void;
   onTilt?: (tilted: boolean) => void;
+  /** Lieu public touché (résultat de recherche ou point d'intérêt du fond de carte). */
+  onPlace?: (p: PlaceResult) => void;
+  /** Lien direct vers une mission : la carte s'ouvre sur elle. */
+  initialFocus?: { lng: number; lat: number; zoom: number } | null;
 }
 
 const VIEW_KEY = 'repere:view';
@@ -91,7 +105,7 @@ function groupByPlace(missions: Mission[]) {
 }
 
 export const MapView = forwardRef<MapHandle, Props>(function MapView(
-  { missions, selectedId, nextId = null, bottomInset, getTopInset, onSelect, onStatus, onTilt },
+  { missions, selectedId, nextId = null, bottomInset, getTopInset, onSelect, onStatus, onTilt, onPlace, initialFocus = null },
   ref,
 ) {
   const el = useRef<HTMLDivElement>(null);
@@ -101,6 +115,9 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
   insetRef.current = bottomInset;
   const topRef = useRef(getTopInset);
   topRef.current = getTopInset;
+  const onPlaceRef = useRef(onPlace);
+  onPlaceRef.current = onPlace;
+  const placesRef = useRef<PlaceResult[]>([]);
   const onTiltRef = useRef(onTilt);
   onTiltRef.current = onTilt;
   const onSelectRef = useRef(onSelect);
@@ -171,51 +188,117 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
       map.flyTo({ center: [c.lng, Math.max(-50, Math.min(55, c.lat))], zoom: 1.25, pitch: 0, duration: reduceMotion() ? 0 : 2200, essential: true });
     },
     recenter() {
-      mapRef.current?.fitBounds(homeBounds(), { padding: homePadding(), pitch: 0, duration: reduceMotion() ? 0 : 900 });
+      const map = mapRef.current;
+      if (!map) return;
+      // Retour à « Ma ville » d'où que l'on soit (autre pays, globe) : trajet continu, vue à plat, nord en haut.
+      const cam = map.cameraForBounds(homeView(), { padding: homePadding() });
+      if (!cam) return;
+      const far = map.getCenter().distanceTo(maplibregl.LngLat.convert(cam.center!)) > 200_000;
+      const opts = { center: cam.center, zoom: cam.zoom, pitch: 0, bearing: 0 };
+      if (reduceMotion()) map.jumpTo(opts);
+      else map.flyTo({ ...opts, duration: far ? 3200 : 1100, essential: true, curve: 1.5 });
+    },
+    flyToPoint(lng, lat, zoom = 16, offsetY = 0) {
+      const map = mapRef.current;
+      if (!map) return;
+      // offsetY < 0 : le point est cadré plus haut, au-dessus de la fiche qui va remonter.
+      const far = map.getCenter().distanceTo(new maplibregl.LngLat(lng, lat)) > 50_000;
+      map.flyTo({ center: [lng, lat], zoom, offset: [0, offsetY], pitch: 0, duration: reduceMotion() ? 0 : far ? 2400 : 1200, essential: true });
     },
     toggleTilt() {
       const map = mapRef.current;
       if (!map) return;
-      const tilted = map.getPitch() > 5;
+      const tilted = map.getPitch() > 5 || Math.abs(map.getBearing()) > 2;
       setTiltPref(!tilted);
       // À plat : retour vertical immédiat. Incliné : on se rapproche du quartier si l'on est trop loin pour voir les volumes.
-      map.easeTo({ pitch: tilted ? 0 : TILT, zoom: tilted ? map.getZoom() : Math.max(map.getZoom(), 15.5), duration: reduceMotion() ? 0 : 700 });
+      map.easeTo({ pitch: tilted ? 0 : TILT, bearing: tilted ? 0 : map.getBearing(), zoom: tilted ? map.getZoom() : Math.max(map.getZoom(), 15.5), duration: reduceMotion() ? 0 : 700 });
     },
     map: () => mapRef.current,
+    view() {
+      const map = mapRef.current;
+      const c = map?.getCenter();
+      return { lng: c?.lng ?? homeCity().lng, lat: c?.lat ?? homeCity().lat, zoom: map?.getZoom() ?? 12 };
+    },
+    setPlaces(places, selectedId = null) {
+      placesRef.current = places;
+      const src = mapRef.current?.getSource('places') as maplibregl.GeoJSONSource | undefined;
+      src?.setData({
+        type: 'FeatureCollection',
+        features: places.map((p) => ({ type: 'Feature', properties: { id: p.id, name: p.name, sel: p.id === selectedId }, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } })),
+      });
+    },
+    async categoryIn(cat, city) {
+      const map = mapRef.current;
+      if (!map) return { places: [], zoneLabel: '' };
+      // Ville nommée : on s'y rend. Sinon : zone visible, rapprochée au niveau quartier si l'on est trop loin.
+      if (city) {
+        const b = city.extent;
+        const cam = b ? map.cameraForBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 40 }) : null;
+        map.jumpTo({ center: cam?.center ?? [city.lng, city.lat], zoom: Math.max(14, Math.min(cam?.zoom ?? 14, 15)), pitch: 0, bearing: 0 });
+      } else if (map.getZoom() < 14) {
+        map.jumpTo({ zoom: 14 });
+      }
+      await new Promise<void>((r) => { if (map.loaded() && map.areTilesLoaded()) r(); else { map.once('idle', () => r()); window.setTimeout(r, 6000); } });
+      const bounds = map.getBounds();
+      const c = map.getCenter();
+      const seen = new Set<string>();
+      const out: (PlaceResult & { d: number })[] = [];
+      for (const f of map.querySourceFeatures('omt', { sourceLayer: 'poi' })) {
+        const pr = f.properties as Record<string, string>;
+        if (!pr.name || !poiMatches(cat, pr.class, pr.subclass)) continue;
+        const [lng, lat] = (f.geometry as GeoJSON.Point).coordinates;
+        if (!bounds.contains([lng, lat])) continue;
+        const key = `${pr.name}|${lng.toFixed(4)}|${lat.toFixed(4)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({
+          id: `t${f.id ?? key}`, name: pr['name:latin'] || pr.name, category: poiLabel(pr.class, pr.subclass), address: '',
+          lng, lat, kind: 'poi', source: 'OpenStreetMap (OpenFreeMap)', d: c.distanceTo(new maplibregl.LngLat(lng, lat)),
+        });
+      }
+      out.sort((a, b) => a.d - b.d);
+      return { places: out.slice(0, 60).map(({ d: _d, ...p }) => p), zoneLabel: city ? `à ${city.name}` : 'dans la zone affichée' };
+    },
   }));
 
   useEffect(() => {
     if (!el.current) return;
-    let saved: { c: [number, number]; z: number } | null = null;
-    try {
-      saved = JSON.parse(localStorage.getItem(VIEW_KEY) || 'null');
-    } catch {
-      /* stockage indisponible */
+    // Point de départ : lien vers une mission → la mission ; sinon le cadrage laissé pendant cette session ;
+    // sinon « Ma ville » (commune et alentours). Jamais de passage par le globe avant le cadrage.
+    let saved: { c: [number, number]; z: number; p?: number; b?: number } | null = null;
+    if (initialFocus) saved = { c: [initialFocus.lng, initialFocus.lat], z: initialFocus.zoom };
+    else {
+      try { saved = JSON.parse(sessionStorage.getItem(VIEW_KEY) || 'null'); } catch { /* stockage indisponible */ }
     }
-    // Ouverture sur le globe, tourné vers Tours : la démo part toujours de la vue mondiale.
-    saved = { c: [homeCenter()[0] + 8, 32], z: 1.25 };
-    const startT = themeAt(saved.c[0], saved.c[1], saved.z);
+    const hc = homeCity();
+    const startC = saved?.c ?? [hc.lng, hc.lat];
+    const startT = themeAt(startC[0], startC[1], saved?.z ?? 12);
     const startStyle = buildStyle(mixPalette(startT));
     if (reduceMotion()) startStyle.transition = { duration: 0, delay: 0 };
     document.documentElement.style.setProperty('--land', mixPalette(startT).land);
     const map = new maplibregl.Map({
       container: el.current,
       style: MAP_STYLE_URL || startStyle,
-      ...(saved ? { center: saved.c, zoom: saved.z } : { bounds: homeBounds(), fitBoundsOptions: { padding: homePadding() } }),
+      ...(saved
+        ? { center: saved.c, zoom: saved.z, pitch: saved.p ?? 0, bearing: saved.b ?? 0 }
+        : { bounds: homeView(hc), fitBoundsOptions: { padding: homePadding() } }),
       minZoom: 0,
       maxZoom: 19,
       attributionControl: false,
-      dragRotate: false,
+      dragRotate: true,      // rotation à deux doigts ; « À plat » remet le nord en haut
       pitchWithRotate: false,
-      touchPitch: true,   // inclinaison à deux doigts ; la rotation reste désactivée (nord toujours en haut)
+      touchPitch: true,
       maxPitch: 60,
       renderWorldCopies: true,
     });
-    map.touchZoomRotate.disableRotation();
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
     map.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: 60 }), 'bottom-left');
     mapRef.current = map;
     (window as unknown as { __map: maplibregl.Map }).__map = map; // aide aux tests
+    (window as unknown as { __pinLngLat: (id: string) => maplibregl.LngLat | null }).__pinLngLat = (id) => {
+      for (const mk of markers.current.values()) if (mk.getElement().dataset.ids?.split(',').includes(id)) return mk.getLngLat();
+      return null;
+    };
 
     let errorTimer = 0;
     map.on('error', (e) => {
@@ -231,7 +314,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
     map.on('moveend', () => {
       try {
         const c = map.getCenter();
-        localStorage.setItem(VIEW_KEY, JSON.stringify({ c: [c.lng, c.lat], z: map.getZoom() }));
+        sessionStorage.setItem(VIEW_KEY, JSON.stringify({ c: [c.lng, c.lat], z: map.getZoom(), p: map.getPitch(), b: map.getBearing() }));
       } catch {
         /* ignore */
       }
@@ -257,6 +340,42 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
       el.current?.setAttribute('data-night', String(curT));
     };
     map.on('load', () => {
+      // Repères publics : ronds sombres à cœur clair, regroupés quand ils se serrent. Les missions restent au-dessus (DOM).
+      map.addSource('places', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, cluster: true, clusterRadius: 38, clusterMaxZoom: 15 });
+      map.addLayer({ id: 'places-cluster', type: 'circle', source: 'places', filter: ['has', 'point_count'],
+        paint: { 'circle-radius': ['step', ['get', 'point_count'], 13, 10, 16, 30, 19], 'circle-color': '#2a2840', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 } });
+      map.addLayer({ id: 'places-count', type: 'symbol', source: 'places', filter: ['has', 'point_count'],
+        layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': ['Noto Sans Bold'], 'text-size': 11.5, 'text-allow-overlap': true },
+        paint: { 'text-color': '#ffffff' } });
+      map.addLayer({ id: 'places-dot', type: 'circle', source: 'places', filter: ['!', ['has', 'point_count']],
+        paint: { 'circle-radius': ['case', ['get', 'sel'], 9, 7], 'circle-color': '#2a2840', 'circle-stroke-color': ['case', ['get', 'sel'], '#ff7a59', '#ffffff'], 'circle-stroke-width': ['case', ['get', 'sel'], 3, 2.2] } });
+      map.addLayer({ id: 'places-name', type: 'symbol', source: 'places', minzoom: 13, filter: ['!', ['has', 'point_count']],
+        layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 11.5, 'text-anchor': 'left', 'text-offset': [0.9, 0], 'text-max-width': 9, 'text-optional': true },
+        paint: { 'text-color': '#2a2840', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6 } });
+      const pick = (lng: number, lat: number, props: Record<string, string>) => {
+        const found = placesRef.current.find((p) => p.id === props.id);
+        onPlaceRef.current?.(found ?? {
+          id: `t${props.name}|${lng.toFixed(5)}`, name: props['name:latin'] || props.name, category: poiLabel(props.class, props.subclass),
+          address: '', lng, lat, kind: 'poi', source: 'OpenStreetMap (OpenFreeMap)',
+        });
+      };
+      map.on('click', 'places-dot', (e) => {
+        const f = e.features?.[0]; if (!f) return;
+        const [lng, lat] = (f.geometry as GeoJSON.Point).coordinates; pick(lng, lat, f.properties as Record<string, string>);
+      });
+      map.on('click', 'places-cluster', (e) => {
+        const f = e.features?.[0]; if (!f) return;
+        map.easeTo({ center: (f.geometry as GeoJSON.Point).coordinates as [number, number], zoom: map.getZoom() + 2 });
+      });
+      map.on('click', 'poi-dot', (e) => {
+        if (map.queryRenderedFeatures(e.point, { layers: ['places-dot'] }).length) return;
+        const f = e.features?.[0]; if (!f) return;
+        const [lng, lat] = (f.geometry as GeoJSON.Point).coordinates; pick(lng, lat, f.properties as Record<string, string>);
+      });
+      for (const l of ['places-dot', 'places-cluster', 'poi-dot']) {
+        map.on('mouseenter', l, () => { map.getCanvas().style.cursor = 'pointer'; });
+        map.on('mouseleave', l, () => { map.getCanvas().style.cursor = ''; });
+      }
       if (!themed) return;
       shadeAt = lightNow().getTime();
       map.addSource('night', { type: 'image', url: shadeImage(new Date(shadeAt)), coordinates: SHADE_COORDS });
@@ -267,7 +386,8 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
       updateLight();
     });
     map.on('moveend', () => updateLight());
-    map.on('pitchend', () => onTiltRef.current?.(map.getPitch() > 5));
+    map.on('pitchend', () => onTiltRef.current?.(map.getPitch() > 5 || Math.abs(map.getBearing()) > 2));
+    map.on('rotateend', () => onTiltRef.current?.(map.getPitch() > 5 || Math.abs(map.getBearing()) > 2));
     // Pendant un trajet (globe → rue), l'ambiance suit la descente au lieu de basculer à l'arrivée.
     let lastLight = 0;
     map.on('move', () => {

@@ -67,7 +67,7 @@ export const kindLabel = (k: string) =>
   ({ housenumber: 'Adresse', street: 'Voie', locality: 'Lieu-dit', municipality: 'Commune' })[k] ?? 'Lieu';
 
 /** Libellé de précision affiché dans le formulaire et la fiche. */
-export const precisionLabel = (p: MissionPlace['precision']) => (p === 'commune' ? 'Commune' : 'Adresse');
+export const precisionLabel = (p: MissionPlace['precision']) => (p === 'commune' ? 'Commune' : p === 'lieu' ? 'Établissement' : 'Adresse');
 
 /** On ne garde que les champs de lieu à sauvegarder. */
 export function toPlace(r: GeoResult): MissionPlace {

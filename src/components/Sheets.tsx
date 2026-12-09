@@ -43,9 +43,11 @@ export function Badge({ m, size = 44 }: { m: Mission; size?: number }) {
   );
 }
 
-export function MissionDetail({ m, onClose, onHeight, onEdit, onDone, onDelete }: {
+export function MissionDetail({ m, onClose, onHeight, onEdit, onDone, onDelete, onShowMap }: {
   m: Mission; onClose: () => void; onHeight: (h: number) => void;
   onEdit: () => void; onDone: () => void; onDelete: () => void;
+  /** Fiche ouverte depuis l'agenda : retour à la carte, sur le repère. */
+  onShowMap?: () => void;
 }) {
   const c = categoryOf(m.category);
   const [more, setMore] = useState(false);
@@ -92,6 +94,9 @@ export function MissionDetail({ m, onClose, onHeight, onEdit, onDone, onDelete }
           {demo && <p className="invite__demo">Mission d’exemple : elle n’est pas enregistrée avec vos missions.</p>}
         </div>
         <div className="invite__actions">
+          {onShowMap && (
+            <button type="button" className="qbtn qbtn--map" onClick={onShowMap} data-testid="show-on-map"><UiIcon name="map" size={16} /> Voir sur la carte</button>
+          )}
           <button type="button" className="qbtn" onClick={onEdit}><UiIcon name="edit" size={16} /> Modifier</button>
           {m.status === 'active' && (
             <button type="button" className="qbtn" onClick={onDone}><UiIcon name="check" size={16} /> Terminer</button>
