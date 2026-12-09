@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon, UiIcon } from './Icon';
 import { categoryOf, type Mission } from '../lib/types';
-import { formatDateFr, formatDateShortFr, formatTimeFr } from '../lib/time';
+import { dateTile, dayLabel, formatDateFr, formatTimeFr } from '../lib/time';
+import { shortPlace } from '../lib/places';
 import { precisionLabel } from '../lib/geocode';
 
 /** Feuille qui remonte du bas, au-dessus de la barre de commandes. Rapporte sa hauteur. */
@@ -46,40 +47,44 @@ export function MissionDetail({ m, onClose, onHeight, onEdit, onDone, onDelete }
   onEdit: () => void; onDone: () => void; onDelete: () => void;
 }) {
   const c = categoryOf(m.category);
+  const t = dateTile(m.date);
   return (
     <Sheet onClose={onClose} onHeight={onHeight} label={`Mission ${m.title}`} className="sheet--detail">
-      <div className="detail" data-testid="mission-detail">
-        <div className="detail__head">
-          <Badge m={m} size={52} />
-          <div>
-            <p className="detail__kicker">{c.label}{m.status === 'done' ? ' · Terminée' : ''}</p>
-            <h2 className="detail__title">{m.title}</h2>
-          </div>
+      <article className="invite" data-testid="mission-detail" style={{ ['--c' as string]: c.color }}>
+        <div className="invite__body">
+        <p className="invite__kicker">
+          <Badge m={m} size={26} /> <span>{c.label}{m.status === 'done' ? ' · Terminée' : ''}</span>
+        </p>
+        <h2 className="invite__title">{m.title}</h2>
+        <div className="invite__when">
+          <span className="tile" aria-hidden="true">
+            <span className="tile__wd">{t.wd}</span>
+            <span className="tile__day">{t.day}</span>
+            <span className="tile__mo">{t.month}</span>
+          </span>
+          <span className="invite__whentext" data-testid="detail-when">
+            <span className="invite__date">{formatDateFr(m.date)}</span>
+            <strong className="invite__time">{formatTimeFr(m.time)}</strong>
+          </span>
         </div>
-        <dl className="detail__facts">
-          <div>
-            <dt><UiIcon name="pin" size={18} /><span className="sr">Lieu</span></dt>
-            <dd>
-              <span className={`tag tag--${m.place.precision}`}>{precisionLabel(m.place.precision)}</span>{' '}
-              <span data-testid="detail-place">{m.place.label}</span>
-            </dd>
-          </div>
-          <div>
-            <dt><UiIcon name="clock" size={18} /><span className="sr">Date et heure</span></dt>
-            <dd data-testid="detail-when"><strong>{formatDateFr(m.date)}</strong> à <strong>{formatTimeFr(m.time)}</strong></dd>
-          </div>
-        </dl>
-        {m.note && (
-          <blockquote className="detail__note" data-testid="detail-note">{m.note}</blockquote>
-        )}
-        <div className="detail__actions">
+        <p className="invite__place">
+          <UiIcon name="pin" size={18} />
+          <span>
+            <span data-testid="detail-place">{m.place.label}</span>{' '}
+            <span className={`tag tag--${m.place.precision}`}>{precisionLabel(m.place.precision)}</span>
+          </span>
+        </p>
+        {m.note && <p className="invite__note" data-testid="detail-note">« {m.note} »</p>}
+        </div>
+        <div className="invite__perf" aria-hidden="true" />
+        <div className="invite__actions">
           <button type="button" className="btn btn--ghost" onClick={onEdit}><UiIcon name="edit" /> Modifier</button>
           {m.status === 'active' && (
             <button type="button" className="btn btn--accent" onClick={onDone}><UiIcon name="check" /> Terminer</button>
           )}
           <button type="button" className="btn btn--danger" onClick={onDelete}><UiIcon name="trash" /> Supprimer</button>
         </div>
-      </div>
+      </article>
     </Sheet>
   );
 }
@@ -91,10 +96,10 @@ export function MissionRow({ m, onOpen }: { m: Mission; onOpen: () => void }) {
         <Badge m={m} />
         <span className="row__main">
           <strong className="row__title">{m.title}</strong>
-          <span className="row__place">{m.place.precision === 'commune' ? m.place.label : m.place.name}{m.place.precision !== 'commune' && m.place.city ? `, ${m.place.city}` : ''}</span>
+          <span className="row__place">{shortPlace(m)}</span>
         </span>
         <span className="row__when">
-          <span>{formatDateShortFr(m.date)}</span>
+          <span>{dayLabel(m.date)}</span>
           <strong>{formatTimeFr(m.time)}</strong>
         </span>
       </button>

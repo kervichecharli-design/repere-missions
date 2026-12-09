@@ -50,3 +50,22 @@ export function todayLocal(): string {
   const p = (x: number) => String(x).padStart(2, '0');
   return `${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`;
 }
+
+/** « Aujourd'hui », « Demain » ou « jeu. 10 déc. » par rapport à la date locale de l'appareil. */
+export function dayLabel(date: string, today = todayLocal()): string {
+  if (date === today) return 'Aujourd’hui';
+  const [y, m, d] = today.split('-').map(Number);
+  const t = new Date(y, m - 1, d + 1);
+  const p = (x: number) => String(x).padStart(2, '0');
+  if (date === `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`) return 'Demain';
+  const s = formatDateShortFr(date);
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** Morceaux pour la vignette calendrier : « JEU », « 10 », « DÉC ». */
+export function dateTile(date: string) {
+  const [y, m, d] = date.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d, 12));
+  const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('fr-FR', { ...o, timeZone: 'UTC' }).format(dt).replace('.', '');
+  return { wd: f({ weekday: 'short' }), day: String(d), month: f({ month: 'short' }) };
+}

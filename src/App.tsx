@@ -3,6 +3,8 @@ import { MapView, type MapHandle } from './components/MapView';
 import { MissionForm } from './components/MissionForm';
 import { Confirm, GroupList, MissionDetail, MissionList } from './components/Sheets';
 import { UiIcon } from './components/Icon';
+import { Upcoming } from './components/Upcoming';
+import { todayLocal } from './lib/time';
 import { deleteMission, loadMissions, requestPersistence, saveMission } from './lib/db';
 import type { Mission } from './lib/types';
 
@@ -17,7 +19,7 @@ const byStart = (a: Mission, b: Mission) => a.startsAt.localeCompare(b.startsAt)
 
 export default function App() {
   const [missions, setMissions] = useState<Mission[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const [, setLoaded] = useState(false);
   const [dbError, setDbError] = useState('');
   const [view, setView] = useState<View>({ kind: 'none' });
   const [confirmDel, setConfirmDel] = useState<Mission | null>(null);
@@ -28,6 +30,20 @@ export default function App() {
   const mapRef = useRef<MapHandle>(null);
   const dockRef = useRef<HTMLElement>(null);
   const pendingFocus = useRef<string | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [userCollapsed, setUserCollapsed] = useState(() => {
+    try { return localStorage.getItem('repere:upCollapsed') === '1'; } catch { return false; }
+  });
+  const [peek, setPeek] = useState(false);
+  const getTopInset = useCallback(() => panelRef.current?.getBoundingClientRect().bottom ?? 0, []);
+
+  // Horloge : le panneau « à venir » se met à jour toute seule (missions qui deviennent passées, Aujourd'hui/Demain).
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(t);
+  }, []);
+  useEffect(() => setPeek(false), [view.kind]);
 
   useEffect(() => {
     loadMissions()
@@ -63,6 +79,18 @@ export default function App() {
     () => missions.filter((m) => m.status === 'done').sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? '')),
     [missions],
   );
+  const nowIso = new Date(now).toISOString();
+  const upcoming = useMemo(() => active.filter((m) => m.startsAt >= nowIso), [active, nowIso]);
+  const today = todayLocal();
+  // Sur téléphone, le panneau se replie quand une fiche ou une liste est ouverte, pour laisser voir la carte.
+  const panelCollapsed = view.kind === 'none' ? userCollapsed : !peek;
+  function togglePanel() {
+    if (view.kind === 'none') {
+      const v = !userCollapsed;
+      setUserCollapsed(v);
+      try { localStorage.setItem('repere:upCollapsed', v ? '1' : '0'); } catch { /* ignore */ }
+    } else setPeek((p) => !p);
+  }
   const selectedId = view.kind === 'detail' ? view.id : null;
   const selected = missions.find((m) => m.id === selectedId) ?? null;
   const onMap = useMemo(
@@ -79,10 +107,10 @@ export default function App() {
     (h: number) => {
       if (selected && pendingFocus.current === selected.id && h > 0) {
         pendingFocus.current = null;
-        mapRef.current?.focus(selected, h + dockH);
+        mapRef.current?.focus(selected, h + dockH, getTopInset() + 12);
       }
     },
-    [selected, dockH],
+    [selected, dockH, getTopInset],
   );
 
   async function persist(m: Mission) {
@@ -131,14 +159,12 @@ export default function App() {
 
   return (
     <div className="app" style={{ ['--dock' as string]: `${dockH}px` }}>
-      <MapView ref={mapRef} missions={onMap} selectedId={selectedId} bottomInset={dockH} onSelect={onMarker}
+      <MapView ref={mapRef} missions={onMap} selectedId={selectedId} bottomInset={dockH} getTopInset={getTopInset} onSelect={onMarker}
         onStatus={useCallback((s: { mapError: boolean }) => setMapError(s.mapError), [])} />
 
-      <div className="topbar">
-        <span className="brand" aria-label="Repère">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 2.5 20 7v10l-8 4.5L4 17V7z" fill="#ff6f61"/><path d="M12 7.5 16 10v4.5l-4 2.3-4-2.3V10z" fill="#0f1b2d"/></svg>
-          Repère
-        </span>
+      <div className="topleft">
+        <Upcoming ref={panelRef} missions={upcoming} collapsed={panelCollapsed} onToggle={togglePanel} today={today}
+          onOpen={openDetail} onSeeAll={() => setView({ kind: 'list' })} onNew={() => setView({ kind: 'form', editId: null })} />
         {(!online || mapError) && (
           <span className="status-chip" role="status" data-testid="net-status">
             <UiIcon name="wifiOff" size={16} />
@@ -146,12 +172,6 @@ export default function App() {
           </span>
         )}
       </div>
-
-      {loaded && active.length === 0 && view.kind === 'none' && (
-        <div className="hint" data-testid="empty-hint">
-          <p>Aucune mission en cours. Placez votre premier objectif sur la carte.</p>
-        </div>
-      )}
 
       {view.kind === 'detail' && selected && (
         <MissionDetail key={selected.id} m={selected} onClose={() => setView({ kind: 'none' })} onHeight={onDetailHeight}

@@ -11,7 +11,7 @@ maplibregl.setWorkerUrl(workerUrl);
 
 export interface MapHandle {
   /** Centre la carte sur la mission en laissant `bottomPx` libres en bas (fiche). */
-  focus: (m: Mission, bottomPx: number) => void;
+  focus: (m: Mission, bottomPx: number, topPx?: number) => void;
   recenter: () => void;
   map: () => maplibregl.Map | null;
 }
@@ -20,6 +20,7 @@ interface Props {
   missions: Mission[];          // missions à afficher (actives + éventuelle sélection)
   selectedId: string | null;
   bottomInset: number;          // hauteur occupée par la barre du bas
+  getTopInset: () => number;    // bas du panneau « Missions à venir » (lu dans le DOM)
   onSelect: (ids: string[]) => void;
   onStatus: (s: { mapError: boolean }) => void;
 }
@@ -42,7 +43,7 @@ function groupByPlace(missions: Mission[]) {
 }
 
 export const MapView = forwardRef<MapHandle, Props>(function MapView(
-  { missions, selectedId, bottomInset, onSelect, onStatus },
+  { missions, selectedId, bottomInset, getTopInset, onSelect, onStatus },
   ref,
 ) {
   const el = useRef<HTMLDivElement>(null);
@@ -50,23 +51,25 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
   const markers = useRef(new Map<string, maplibregl.Marker>());
   const insetRef = useRef(bottomInset);
   insetRef.current = bottomInset;
+  const topRef = useRef(getTopInset);
+  topRef.current = getTopInset;
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
   const homePadding = () => ({
-    top: safeTop() + 72,
+    top: Math.max(safeTop() + 24, topRef.current() + 12),
     bottom: insetRef.current + 24,
     left: 28,
     right: 28,
   });
 
   useImperativeHandle(ref, () => ({
-    focus(m, bottomPx) {
+    focus(m, bottomPx, topPx) {
       const map = mapRef.current;
       if (!map) return;
       const h = map.getContainer().clientHeight;
       // Le repère doit se trouver au milieu de la zone visible au-dessus de la fiche.
-      const visibleTop = safeTop() + 64;
+      const visibleTop = topPx ?? safeTop() + 64;
       const targetY = visibleTop + (h - bottomPx - visibleTop) / 2;
       map.easeTo({
         center: [m.place.lng, m.place.lat],
@@ -103,7 +106,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
     });
     map.touchZoomRotate.disableRotation();
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
-    map.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: 90 }), 'top-left');
+    map.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: 80 }), 'bottom-left');
     mapRef.current = map;
     (window as unknown as { __map: maplibregl.Map }).__map = map; // aide aux tests
 

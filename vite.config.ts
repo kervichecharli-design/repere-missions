@@ -33,7 +33,7 @@ export default defineConfig({
       workbox: {
         // Coquille de l'appli (HTML, JS, CSS, worker MapLibre, icônes) en cache :
         // les missions restent consultables hors connexion.
-        globPatterns: ['**/*.{js,mjs,css,html,svg,png,webmanifest}'],
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,webmanifest,woff2}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: 'index.html',
         // Tuiles et géocodage ne sont PAS mis en cache par le service worker

@@ -53,14 +53,14 @@ await idle(); await page.waitForTimeout(1000); await shot('04-monde');
 ok(await page.evaluate(() => window.__map.getZoom() < 1), 'Dézoom jusqu’à l’échelle mondiale');
 
 // Recentrer
-await page.getByRole('button', { name: 'Recentrer' }).click();
+await page.locator('.dock').getByRole('button', { name: 'Recentrer' }).click();
 await page.waitForTimeout(1500);
 const c = await page.evaluate(() => window.__map.getCenter());
 ok(Math.abs(c.lng - 0.65) < 0.05 && Math.abs(c.lat - 47.375) < 0.05, `Recentrer revient au cadrage (${c.lng.toFixed(3)}, ${c.lat.toFixed(3)})`);
 
 // 4. Mission « Ballan-Miré » seul
 async function createMission({ title, query, pickText, date, time, cat, icon, note }) {
-  await page.getByRole('button', { name: 'Nouvelle mission' }).click();
+  await page.locator('.dock').getByRole('button', { name: 'Nouvelle mission' }).click();
   await page.locator('#f-title').fill(title);
   await page.locator('#f-place').fill(query);
   const opt = page.getByRole('option').filter({ hasText: pickText }).first();
@@ -122,7 +122,7 @@ ok((await page.getByTestId('mission-detail').textContent()).includes('Passage ch
 await page.getByRole('button', { name: 'Fermer' }).click();
 
 // 7. Depuis la liste (tri par date)
-await page.getByRole('button', { name: /^Missions/ }).click();
+await page.locator('.dock').getByRole('button', { name: /^Missions/ }).click();
 const rows = await page.getByTestId('list-active').locator('.row__title').allTextContents();
 ok(rows.join('|') === 'Passage chez le coiffeur|Balade', `Liste triée par date : ${rows.join(' → ')}`);
 await shot('07-liste');
@@ -141,7 +141,7 @@ ok(/18 h 30/.test(await page.getByTestId('detail-when').textContent()), 'Heure m
 // 9. Rechargement
 await page.reload();
 await idle();
-await page.getByRole('button', { name: /^Missions/ }).click();
+await page.locator('.dock').getByRole('button', { name: /^Missions/ }).click();
 const afterReload = await page.getByTestId('list-active').locator('.row').allTextContents();
 log('après rechargement', afterReload.join(' / '));
 ok(afterReload.some((t) => /Passage chez le coiffeur.*18 h 30/.test(t)), 'Mission retrouvée après rechargement avec la nouvelle heure');
@@ -149,7 +149,7 @@ ok(await page.locator('.pin').count() >= 2, 'Repères présents après rechargem
 await page.getByRole('button', { name: 'Fermer' }).click();
 
 // 10. Modifier le texte de recherche invalide la sélection
-await page.getByRole('button', { name: 'Nouvelle mission' }).click();
+await page.locator('.dock').getByRole('button', { name: 'Nouvelle mission' }).click();
 await page.locator('#f-title').fill('Test');
 await page.locator('#f-place').fill('Tours');
 await page.getByRole('option').filter({ hasText: 'Commune' }).first().click();
@@ -176,14 +176,14 @@ await page.getByTestId('group-list').getByText('Brushing').click();
 
 // 12. Terminer
 await page.getByRole('button', { name: 'Terminer' }).click();
-await page.getByRole('button', { name: /^Missions/ }).click();
+await page.locator('.dock').getByRole('button', { name: /^Missions/ }).click();
 ok(!(await page.getByTestId('list-active').textContent()).includes('Brushing'), 'Terminée : retirée des missions en cours');
 await page.getByRole('tab', { name: /Terminées/ }).click();
 ok((await page.getByTestId('list-done').textContent()).includes('Brushing'), 'Terminée : visible dans « Terminées »');
 await page.getByRole('button', { name: 'Fermer' }).click();
 
 // 13. Supprimer avec confirmation
-await page.getByRole('button', { name: /^Missions/ }).click();
+await page.locator('.dock').getByRole('button', { name: /^Missions/ }).click();
 await page.getByTestId('list-active').getByText('Balade').click();
 await page.getByRole('button', { name: 'Supprimer' }).click();
 ok(await page.getByRole('alertdialog').isVisible(), 'Confirmation demandée avant suppression');
@@ -191,7 +191,7 @@ await shot('10-confirmation');
 await page.getByRole('alertdialog').getByRole('button', { name: 'Supprimer' }).click();
 await page.waitForTimeout(300);
 ok(await page.locator('.pin[aria-label="Mission : Balade"]').count() === 0, 'Supprimée : retirée de la carte');
-await page.getByRole('button', { name: /^Missions/ }).click();
+await page.locator('.dock').getByRole('button', { name: /^Missions/ }).click();
 ok(!(await page.getByTestId('list-active').textContent()).includes('Balade'), 'Supprimée : retirée de la liste');
 await page.getByRole('button', { name: 'Fermer' }).click();
 
@@ -200,7 +200,7 @@ await ctx.setOffline(true);
 await page.reload();
 await page.waitForTimeout(2500);
 const offlineChip = await page.getByTestId('net-status').textContent().catch(() => '');
-await page.getByRole('button', { name: /^Missions/ }).click();
+await page.locator('.dock').getByRole('button', { name: /^Missions/ }).click();
 const offRows = await page.getByTestId('list-active').locator('.row__title').allTextContents().catch(() => []);
 ok(/Hors connexion/.test(offlineChip) && offRows.includes('Passage chez le coiffeur'), `Hors ligne après rechargement : « ${offlineChip.slice(0, 40)}… », missions : ${offRows.join(', ')}`);
 await shot('11-hors-ligne');
