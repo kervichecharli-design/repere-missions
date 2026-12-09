@@ -252,7 +252,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         if (seen.has(key)) continue;
         seen.add(key);
         out.push({
-          id: `t${f.id ?? key}`, name: pr['name:latin'] || pr.name, category: poiLabel(pr.class, pr.subclass), address: '',
+          id: `t${f.id ?? key}`, name: pr['name:fr'] || pr.name, category: poiLabel(pr.class, pr.subclass), address: '',
           lng, lat, kind: 'poi', source: 'OpenStreetMap (OpenFreeMap)', d: c.distanceTo(new maplibregl.LngLat(lng, lat)),
         });
       }
@@ -352,30 +352,69 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
       map.addLayer({ id: 'places-name', type: 'symbol', source: 'places', minzoom: 13, filter: ['!', ['has', 'point_count']],
         layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 11.5, 'text-anchor': 'left', 'text-offset': [0.9, 0], 'text-max-width': 9, 'text-optional': true },
         paint: { 'text-color': '#2a2840', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6 } });
-      const pick = (lng: number, lat: number, props: Record<string, string>) => {
-        const found = placesRef.current.find((p) => p.id === props.id);
-        onPlaceRef.current?.(found ?? {
-          id: `t${props.name}|${lng.toFixed(5)}`, name: props['name:latin'] || props.name, category: poiLabel(props.class, props.subclass),
-          address: '', lng, lat, kind: 'poi', source: 'OpenStreetMap (OpenFreeMap)',
-        });
+      // ---- Enseignes : survol (ordinateur), appui (téléphone), fiche du lieu ----
+      const PLACE_LAYERS = ['places-dot', 'poi-dot', 'poi-label'];
+      const toPlace = (f: maplibregl.MapGeoJSONFeature): PlaceResult => {
+        const pr = f.properties as Record<string, string>;
+        const [lng, lat] = (f.geometry as GeoJSON.Point).coordinates; // coordonnées exactes du repère
+        const found = f.layer.id === 'places-dot' ? placesRef.current.find((p) => p.id === pr.id) : undefined;
+        return found ?? {
+          id: `t${f.id ?? `${pr.name}|${lng.toFixed(6)}|${lat.toFixed(6)}`}`, name: pr['name:fr'] || pr.name || pr['name:latin'] || 'Établissement',
+          category: poiLabel(pr.class, pr.subclass), address: '', lng, lat, kind: 'poi', source: 'OpenStreetMap (OpenFreeMap)',
+        };
       };
-      map.on('click', 'places-dot', (e) => {
-        const f = e.features?.[0]; if (!f) return;
-        const [lng, lat] = (f.geometry as GeoJSON.Point).coordinates; pick(lng, lat, f.properties as Record<string, string>);
-      });
-      map.on('click', 'places-cluster', (e) => {
-        const f = e.features?.[0]; if (!f) return;
-        map.easeTo({ center: (f.geometry as GeoJSON.Point).coordinates as [number, number], zoom: map.getZoom() + 2 });
-      });
-      map.on('click', 'poi-dot', (e) => {
-        if (map.queryRenderedFeatures(e.point, { layers: ['places-dot'] }).length) return;
-        const f = e.features?.[0]; if (!f) return;
-        const [lng, lat] = (f.geometry as GeoJSON.Point).coordinates; pick(lng, lat, f.properties as Record<string, string>);
-      });
-      for (const l of ['places-dot', 'places-cluster', 'poi-dot']) {
-        map.on('mouseenter', l, () => { map.getCanvas().style.cursor = 'pointer'; });
-        map.on('mouseleave', l, () => { map.getCanvas().style.cursor = ''; });
+      /** Enseigne la plus proche du doigt ou du pointeur (zone de tolérance : les points sont petits). */
+      const placeAt = (pt: maplibregl.Point, tol: number) => {
+        const layers = PLACE_LAYERS.filter((l) => map.getLayer(l));
+        const fs = map.queryRenderedFeatures([[pt.x - tol, pt.y - tol], [pt.x + tol, pt.y + tol]], { layers });
+        let best: maplibregl.MapGeoJSONFeature | null = null, bd = Infinity;
+        for (const f of fs) {
+          if (f.geometry.type !== 'Point') continue;
+          const q = map.project((f.geometry as GeoJSON.Point).coordinates as [number, number]);
+          // Les résultats de recherche passent devant les points du fond de carte à distance égale.
+          const d = q.dist(pt) - (f.layer.id === 'places-dot' ? 6 : 0);
+          if (d < bd) { bd = d; best = f; }
+        }
+        return best;
+      };
+      const onMarker = (ev: Event) => (ev.target as HTMLElement | null)?.closest?.('.maplibregl-marker'); // une mission est sous le pointeur
+      const tipEl = document.createElement('div');
+      const tip = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10, className: 'ptip', maxWidth: '260px', anchor: 'bottom' });
+      let tipKey = '';
+      const hideTip = () => { if (tipKey) { tip.remove(); tipKey = ''; } map.getCanvas().style.cursor = ''; };
+      const canHover = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches ?? false;
+      if (canHover) {
+        map.on('mousemove', (e) => {
+          if (onMarker(e.originalEvent) || map.isMoving()) return hideTip();
+          const f = placeAt(e.point, 6);
+          if (!f) return hideTip();
+          const p = toPlace(f);
+          map.getCanvas().style.cursor = 'pointer';
+          if (tipKey === p.id) return;
+          tipKey = p.id;
+          tipEl.replaceChildren();
+          const n = document.createElement('strong'); n.textContent = p.name;
+          const c = document.createElement('span'); c.textContent = ` · ${p.category}`;
+          tipEl.append(n, c);
+          tip.setLngLat([p.lng, p.lat]).setDOMContent(tipEl).addTo(map);
+        });
+        map.getCanvas().addEventListener('mouseleave', hideTip);
+        map.on('movestart', hideTip);
       }
+      (window as unknown as { __placeAt?: (x: number, y: number) => string | null }).__placeAt = (x, y) => {
+        const f = placeAt(new maplibregl.Point(x, y), 14); return f ? toPlace(f).name : null;
+      }; // aide aux tests
+      map.on('click', (e) => {
+        if (onMarker(e.originalEvent)) return; // la mission garde la priorité
+        const cl = map.queryRenderedFeatures([[e.point.x - 4, e.point.y - 4], [e.point.x + 4, e.point.y + 4]], { layers: ['places-cluster'] })[0];
+        if (cl) { map.easeTo({ center: (cl.geometry as GeoJSON.Point).coordinates as [number, number], zoom: map.getZoom() + 2 }); return; }
+        const f = placeAt(e.point, canHover ? 8 : 16); // au doigt, une zone plus large
+        if (!f) return;
+        hideTip();
+        onPlaceRef.current?.(toPlace(f));
+      });
+      map.on('mouseenter', 'places-cluster', () => { map.getCanvas().style.cursor = 'pointer'; });
+      map.on('mouseleave', 'places-cluster', () => { map.getCanvas().style.cursor = ''; });
       if (!themed) return;
       shadeAt = lightNow().getTime();
       map.addSource('night', { type: 'image', url: shadeImage(new Date(shadeAt)), coordinates: SHADE_COORDS });

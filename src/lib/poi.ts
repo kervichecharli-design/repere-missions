@@ -48,11 +48,31 @@ const SUB_FR: Record<string, string> = {
   sports_centre: 'Centre sportif', fitness_centre: 'Salle de sport', swimming_pool: 'Piscine', stadium: 'Stade', doctors: 'Médecin',
   dentist: 'Dentiste', hospital: 'Hôpital', museum: 'Musée', cinema: 'Cinéma', theatre: 'Théâtre', hotel: 'Hôtel', butcher: 'Boucherie',
   beauty: 'Institut de beauté', optician: 'Opticien', florist: 'Fleuriste', post_office: 'Bureau de poste', townhall: 'Mairie',
-  place_of_worship: 'Lieu de culte', ice_cream: 'Glacier', nightclub: 'Boîte de nuit', marketplace: 'Marché', artwork: 'Œuvre d’art',
+  place_of_worship: 'Lieu de culte', shop: 'Commerce', grocery: 'Épicerie', clothing_store: 'Vêtements', shoes: 'Chaussures',
+  hardware: 'Quincaillerie', doityourself: 'Bricolage', car: 'Garage automobile', car_repair: 'Garage', fuel: 'Station-service',
+  police: 'Police', post: 'Poste', jewelry: 'Bijouterie', mobile_phone: 'Téléphonie', electronics: 'Électronique', furniture: 'Ameublement',
+  laundry: 'Laverie', dry_cleaning: 'Pressing', travel_agency: 'Agence de voyages', estate_agent: 'Agence immobilière', bicycle: 'Vélos',
+  pet: 'Animalerie', veterinary: 'Vétérinaire', tobacco: 'Tabac', newsagent: 'Presse', alcohol: 'Cave', wine: 'Cave à vins',
+  deli: 'Traiteur', confectionery: 'Confiserie', chocolate: 'Chocolatier', pastry: 'Pâtisserie', cheese: 'Fromagerie', greengrocer: 'Primeur',
+  department_store: 'Grand magasin', mall: 'Centre commercial', gift: 'Cadeaux', toys: 'Jouets', sports: 'Sport', music: 'Musique',
+  copyshop: 'Reprographie', photo: 'Photographe', tattoo: 'Tatoueur', massage: 'Massage', nails: 'Onglerie', cosmetics: 'Cosmétiques',
+  perfumery: 'Parfumerie', bag: 'Maroquinerie', interior_decoration: 'Décoration', kitchen: 'Cuisines', variety_store: 'Bazar',
+  bookmaker: 'Paris sportifs', lottery: 'Loterie', money_lender: 'Prêt', bureau_de_change: 'Bureau de change', clinic: 'Clinique',
+  physiotherapist: 'Kinésithérapeute', nursing_home: 'Maison de retraite', social_facility: 'Aide sociale', community_centre: 'Centre social',
+  arts_centre: 'Centre culturel', attraction: 'Attraction', viewpoint: 'Point de vue', zoo: 'Zoo', playground: 'Aire de jeux',
+  information: 'Information', toilets: 'Toilettes', drinking_water: 'Point d’eau', fountain: 'Fontaine', memorial: 'Mémorial', monument: 'Monument',
+  castle: 'Château', ruins: 'Ruines', church: 'Église', bus: 'Arrêt de bus', bus_stop: 'Arrêt de bus', parking: 'Parking',
+  bicycle_parking: 'Parking vélos', bicycle_rental: 'Location de vélos', charging_station: 'Borne de recharge', car_rental: 'Location de voitures',
+  taxi: 'Taxi', ferry_terminal: 'Embarcadère', aerodrome: 'Aérodrome', marina: 'Port de plaisance', golf: 'Golf', pitch: 'Terrain de sport',
+  lodging: 'Hébergement', guest_house: 'Chambre d’hôtes', hostel: 'Auberge de jeunesse', camp_site: 'Camping', motel: 'Motel',
+  food_court: 'Aire de restauration', biergarten: 'Brasserie', beer: 'Bar', alcohol_shop: 'Cave', fitness: 'Salle de sport',
+  railway: 'Gare', town_hall: 'Mairie', courthouse: 'Tribunal', fire_station: 'Pompiers', prison: 'Prison', embassy: 'Ambassade',
+  grave_yard: 'Cimetière', cemetery: 'Cimetière', stationery: 'Papeterie', optometrist: 'Opticien', hearing_aids: 'Audioprothésiste',
+  medical_supply: 'Matériel médical', erotic: 'Boutique pour adultes', second_hand: 'Dépôt-vente', charity: 'Boutique solidaire',
+  hairdresser_supply: 'Fournitures coiffure', convenience_store: 'Épicerie', art_gallery: 'Galerie d’art', gallery: 'Galerie d’art', ice_cream: 'Glacier', nightclub: 'Boîte de nuit', marketplace: 'Marché', artwork: 'Œuvre d’art',
 };
-export const poiLabel = (cls?: string, sub?: string) =>
-  SUB_FR[sub ?? ''] ?? SUB_FR[cls ?? ''] ?? (sub || cls ? capitalize(String(sub || cls).replace(/_/g, ' ')) : 'Lieu');
-const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** Catégorie précise en français ; « Établissement » quand la source n'en donne pas (ou une que l'on ne sait pas traduire). */
+export const poiLabel = (cls?: string, sub?: string) => SUB_FR[sub ?? ''] ?? SUB_FR[cls ?? ''] ?? 'Établissement';
 
 export function poiMatches(cat: PoiCategory, cls: string, sub: string) {
   return cat.match.some(([c, s]) => (c === cls || c === sub) && (!s || s === sub));
@@ -265,7 +285,7 @@ export async function reverse(lng: number, lat: number, signal?: AbortSignal): P
   try {
     const d = await getJson<{ features?: IgnFeature[] }>(url, signal, 5000);
     const f = d.features?.[0];
-    if (f && Number(f.properties.distance ?? 0) < 120) {
+    if (f && Number(f.properties.distance ?? 999) < 50) { // au-delà, l'adresse risque d'être celle du voisin
       const p = f.properties;
       return { id: `ign${p.id}`, name: String(p.name), category: 'Adresse', address: `${p.postcode} ${p.city}`, city: String(p.city), postcode: String(p.postcode), country: 'France',
         lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], kind: 'address', source: 'Géoplateforme IGN' };

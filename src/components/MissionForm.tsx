@@ -11,7 +11,7 @@ import { newId } from '../lib/db';
 interface Props {
   initial: Mission | null;
   /** Nouvelle mission pré-remplie (jour choisi dans l'agenda, lieu choisi sur la carte). */
-  prefill?: { date?: string; place?: MissionPlace } | null;
+  prefill?: { date?: string; place?: MissionPlace; title?: string; category?: Category } | null;
   onCancel: () => void;
   onSave: (m: Mission, isNew: boolean) => void | Promise<void>;
   /** Interrogé par le bouton retour : false si une saisie risque d'être perdue (le formulaire demande alors). */
@@ -24,19 +24,19 @@ function nextHour() {
 }
 
 export function MissionForm({ initial, prefill, onCancel, onSave, guard }: Props) {
-  const [title, setTitle] = useState(initial?.title ?? '');
+  const [title, setTitle] = useState(initial?.title ?? prefill?.title ?? '');
   const [place, setPlace] = useState<MissionPlace | null>(initial?.place ?? prefill?.place ?? null);
   const [date, setDate] = useState(initial?.date ?? prefill?.date ?? todayLocal());
   const [time, setTime] = useState(initial?.time ?? nextHour());
-  const [category, setCategory] = useState<Category>(initial?.category ?? 'rdv');
-  const [icon, setIcon] = useState<IconId>(initial?.icon ?? categoryOf('rdv').icon);
+  const [category, setCategory] = useState<Category>(initial?.category ?? prefill?.category ?? 'rdv');
+  const [icon, setIcon] = useState<IconId>(initial?.icon ?? categoryOf(prefill?.category ?? 'rdv').icon);
   const [iconTouched, setIconTouched] = useState(Boolean(initial));
   const [note, setNote] = useState(initial?.note ?? '');
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const [askLeave, setAskLeave] = useState(false);
   const sig = (p: MissionPlace | null | undefined) => (p ? `${p.label}|${p.lng}|${p.lat}` : null);
-  const [start] = useState(() => JSON.stringify([initial?.title ?? '', sig(initial?.place ?? prefill?.place), initial?.date ?? prefill?.date ?? todayLocal(), initial?.time ?? nextHour(), initial?.category ?? 'rdv', initial?.icon ?? categoryOf('rdv').icon, initial?.note ?? '']));
+  const [start] = useState(() => JSON.stringify([initial?.title ?? prefill?.title ?? '', sig(initial?.place ?? prefill?.place), initial?.date ?? prefill?.date ?? todayLocal(), initial?.time ?? nextHour(), initial?.category ?? prefill?.category ?? 'rdv', initial?.icon ?? categoryOf(prefill?.category ?? 'rdv').icon, initial?.note ?? '']));
   const dirty = JSON.stringify([title, sig(place), date, time, category, icon, note]) !== start;
   /** Fermer : direct si rien n'a changé, sinon on propose de continuer ou de quitter. */
   const requestClose = () => { if (dirty) { setAskLeave(true); return false; } onCancel(); return true; };
