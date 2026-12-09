@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon, UiIcon } from './Icon';
 import { categoryOf, type Mission } from '../lib/types';
-import { dateTile, dayLabel, formatDateFr, formatTimeFr } from '../lib/time';
+import { dayLabel, formatDateFr, formatTimeFr } from '../lib/time';
 import { shortPlace } from '../lib/places';
 import { precisionLabel } from '../lib/geocode';
 
@@ -47,42 +47,33 @@ export function MissionDetail({ m, onClose, onHeight, onEdit, onDone, onDelete }
   onEdit: () => void; onDone: () => void; onDelete: () => void;
 }) {
   const c = categoryOf(m.category);
-  const t = dateTile(m.date);
   return (
     <Sheet onClose={onClose} onHeight={onHeight} label={`Mission ${m.title}`} className="sheet--detail">
       <article className="invite" data-testid="mission-detail" style={{ ['--c' as string]: c.color }}>
         <div className="invite__body">
-        <p className="invite__kicker">
-          <Badge m={m} size={26} /> <span>{c.label}{m.status === 'done' ? ' · Terminée' : ''}</span>
-        </p>
-        <h2 className="invite__title">{m.title}</h2>
-        <div className="invite__when">
-          <span className="tile" aria-hidden="true">
-            <span className="tile__wd">{t.wd}</span>
-            <span className="tile__day">{t.day}</span>
-            <span className="tile__mo">{t.month}</span>
-          </span>
-          <span className="invite__whentext" data-testid="detail-when">
+          <p className="invite__kicker">
+            <Badge m={m} size={20} /> <span>{c.label}{m.status === 'done' ? ' · Terminée' : ''}</span>
+          </p>
+          <h2 className="invite__title">{m.title}</h2>
+          <p className="invite__when" data-testid="detail-when">
+            <strong>{dayLabel(m.date)}</strong> · <strong>{formatTimeFr(m.time)}</strong>
             <span className="invite__date">{formatDateFr(m.date)}</span>
-            <strong className="invite__time">{formatTimeFr(m.time)}</strong>
-          </span>
+          </p>
+          <p className="invite__place">
+            <UiIcon name="pin" size={16} />
+            <span>
+              <span data-testid="detail-place">{m.place.label}</span>{' '}
+              <span className={`tag tag--${m.place.precision}`}>{precisionLabel(m.place.precision)}</span>
+            </span>
+          </p>
+          {m.note && <blockquote className="invite__note" data-testid="detail-note">{m.note}</blockquote>}
         </div>
-        <p className="invite__place">
-          <UiIcon name="pin" size={18} />
-          <span>
-            <span data-testid="detail-place">{m.place.label}</span>{' '}
-            <span className={`tag tag--${m.place.precision}`}>{precisionLabel(m.place.precision)}</span>
-          </span>
-        </p>
-        {m.note && <p className="invite__note" data-testid="detail-note">« {m.note} »</p>}
-        </div>
-        <div className="invite__perf" aria-hidden="true" />
         <div className="invite__actions">
-          <button type="button" className="btn btn--ghost" onClick={onEdit}><UiIcon name="edit" /> Modifier</button>
+          <button type="button" className="qbtn" onClick={onEdit}><UiIcon name="edit" size={16} /> Modifier</button>
           {m.status === 'active' && (
-            <button type="button" className="btn btn--accent" onClick={onDone}><UiIcon name="check" /> Terminer</button>
+            <button type="button" className="qbtn" onClick={onDone}><UiIcon name="check" size={16} /> Terminer</button>
           )}
-          <button type="button" className="btn btn--danger" onClick={onDelete}><UiIcon name="trash" /> Supprimer</button>
+          <button type="button" className="qbtn qbtn--danger" onClick={onDelete}><UiIcon name="trash" size={16} /> Supprimer</button>
         </div>
       </article>
     </Sheet>
@@ -93,7 +84,7 @@ export function MissionRow({ m, onOpen }: { m: Mission; onOpen: () => void }) {
   return (
     <li>
       <button type="button" className="row" onClick={onOpen}>
-        <Badge m={m} />
+        <Badge m={m} size={30} />
         <span className="row__main">
           <strong className="row__title">{m.title}</strong>
           <span className="row__place">{shortPlace(m)}</span>
@@ -127,7 +118,7 @@ export function MissionList({ active, done, onClose, onOpen, onNew }: {
         <div className="empty">
           <p>{tab === 'active' ? 'Aucune mission en cours.' : 'Aucune mission terminée pour l’instant.'}</p>
           {tab === 'active' && (
-            <button type="button" className="btn btn--primary" onClick={onNew}><UiIcon name="plus" /> Nouvelle mission</button>
+            <button type="button" className="btn btn--primary btn--sm" onClick={onNew}><UiIcon name="plus" size={16} /> Créer une mission</button>
           )}
         </div>
       ) : (

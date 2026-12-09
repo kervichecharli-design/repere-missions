@@ -22,7 +22,7 @@ await shot('01-home');
 
 // 1. Tours et Ballan-Miré visibles au-dessus de la barre de commandes
 const vis = await page.evaluate(() => {
-  const m = window.__map; const dock = document.querySelector('.dock').getBoundingClientRect().top;
+  const m = window.__map; const dock = innerHeight - 24; // commandes flottantes à droite : la carte occupe toute la hauteur
   const pts = { Tours: [0.6889, 47.3941], 'Ballan-Miré': [0.610546, 47.342741] };
   return Object.fromEntries(Object.entries(pts).map(([k, p]) => { const s = m.project(p); return [k, { x: Math.round(s.x), y: Math.round(s.y), inside: s.x > 0 && s.x < innerWidth && s.y > 60 && s.y < dock }]; }));
 });

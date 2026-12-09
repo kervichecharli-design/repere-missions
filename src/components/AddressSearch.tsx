@@ -98,8 +98,8 @@ export function AddressSearch({ value, onChange, invalid }: Props) {
           aria-describedby="place-help"
           aria-invalid={invalid || undefined}
         />
-        <button type="button" className="btn btn--ghost addr__go" onClick={() => run(q)} aria-label="Rechercher">
-          <UiIcon name="search" /> <span>Rechercher</span>
+        <button type="button" className="addr__go" onClick={() => run(q)} aria-label="Rechercher">
+          <UiIcon name="search" size={18} />
         </button>
       </div>
 

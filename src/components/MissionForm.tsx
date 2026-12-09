@@ -76,7 +76,7 @@ export function MissionForm({ initial, onCancel, onSave }: Props) {
     <div className="modal" role="dialog" aria-modal="true" aria-labelledby="form-title">
       <form className="form" onSubmit={submit} noValidate>
         <header className="form__head">
-          <button type="button" className="btn btn--ghost" onClick={onCancel}>Annuler</button>
+          <button type="button" className="textbtn" onClick={onCancel}>Annuler</button>
           <h2 id="form-title">{initial ? 'Modifier la mission' : 'Nouvelle mission'}</h2>
           <span className="form__spacer" />
         </header>
@@ -85,7 +85,7 @@ export function MissionForm({ initial, onCancel, onSave }: Props) {
           <label className="field">
             <span className="field__label">Titre <em>obligatoire</em></span>
             <input id="f-title" className={`input${tried && errors.title ? ' is-invalid' : ''}`} value={title}
-              onChange={(e) => setTitle(e.target.value)} placeholder="Ex. Passage chez le coiffeur" maxLength={120}
+              onChange={(e) => setTitle(e.target.value)} placeholder="Ex. Un verre avec Clara" maxLength={120}
               enterKeyHint="next" autoComplete="off" />
             {tried && errors.title && <span className="field__err">{errors.title}</span>}
           </label>
@@ -108,48 +108,44 @@ export function MissionForm({ initial, onCancel, onSave }: Props) {
           </div>
           {date && time ? (
             <p className="field__hint" data-testid="when-preview">
-              <UiIcon name="clock" size={16} /> {formatDateFr(date)} à {formatTimeFr(time)}
+              <UiIcon name="clock" size={14} /> {formatDateFr(date)} à {formatTimeFr(time)}
             </p>
           ) : (
             tried && <span className="field__err">{errors.date || errors.time}</span>
           )}
 
-          <fieldset className="field">
-            <legend className="field__label">Catégorie</legend>
-            <div className="chips">
+          <label className="field">
+            <span className="field__label">Petit mot <em>facultatif</em></span>
+            <textarea className="input input--area" rows={2} value={note} maxLength={280}
+              onChange={(e) => setNote(e.target.value)} placeholder="Ex. Je connais une terrasse qui va te plaire." />
+          </label>
+
+          <fieldset className="field field--opts">
+            <legend className="field__label">Type</legend>
+            <div className="chips" role="group" aria-label="Catégorie">
               {CATEGORIES.map((c) => (
                 <button key={c.id} type="button" className={`chip${category === c.id ? ' is-on' : ''}`}
                   style={{ ['--c' as string]: c.color }} aria-pressed={category === c.id} onClick={() => chooseCategory(c.id)}>
-                  <Icon id={c.icon} size={16} /> {c.label}
+                  <Icon id={c.icon} size={15} /> {c.label}
                 </button>
               ))}
             </div>
-          </fieldset>
-
-          <fieldset className="field">
-            <legend className="field__label">Icône du repère</legend>
-            <div className="icongrid">
+            <div className="icongrid" role="group" aria-label="Icône du repère">
               {ICON_IDS.map((id) => (
                 <button key={id} type="button" className={`iconbtn${icon === id ? ' is-on' : ''}`} aria-pressed={icon === id}
                   aria-label={ICONS[id].label} title={ICONS[id].label}
                   style={{ ['--c' as string]: categoryOf(category).color }}
                   onClick={() => { setIcon(id); setIconTouched(true); }}>
-                  <Icon id={id} size={22} />
+                  <Icon id={id} size={18} />
                 </button>
               ))}
             </div>
           </fieldset>
-
-          <label className="field">
-            <span className="field__label">Phrase personnelle <em>facultatif</em></span>
-            <textarea className="input input--area" rows={2} value={note} maxLength={280}
-              onChange={(e) => setNote(e.target.value)} placeholder="Ex. Clara appréciera cette action." />
-          </label>
         </div>
 
         <footer className="form__foot">
           <button type="submit" className="btn btn--primary btn--block">
-            <UiIcon name="check" /> Enregistrer la mission
+            <UiIcon name="check" size={18} /> Enregistrer la mission
           </button>
         </footer>
       </form>

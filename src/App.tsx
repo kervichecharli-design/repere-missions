@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { isSimulated, lightNow, onLightChange } from './lib/sun';
 import { MapView, type MapHandle } from './components/MapView';
 import { MissionForm } from './components/MissionForm';
 import { Confirm, GroupList, MissionDetail, MissionList } from './components/Sheets';
@@ -26,9 +27,8 @@ export default function App() {
   const [online, setOnline] = useState(navigator.onLine);
   const [mapError, setMapError] = useState(false);
   const [toast, setToast] = useState('');
-  const [dockH, setDockH] = useState(96);
+  const [dockH, setDockH] = useState(8);
   const mapRef = useRef<MapHandle>(null);
-  const dockRef = useRef<HTMLElement>(null);
   const pendingFocus = useRef<string | null>(null);
   const panelRef = useRef<HTMLElement>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -36,6 +36,9 @@ export default function App() {
     try { return localStorage.getItem('repere:upCollapsed') === '1'; } catch { return false; }
   });
   const [peek, setPeek] = useState(false);
+  const simLabel = () => (isSimulated() ? lightNow().toISOString().slice(11, 16) + ' UTC' : '');
+  const [sim, setSim] = useState(simLabel);
+  useEffect(() => onLightChange(() => setSim(simLabel())), []);
   const getTopInset = useCallback(() => panelRef.current?.getBoundingClientRect().bottom ?? 0, []);
 
   // Horloge : le panneau « à venir » se met à jour toute seule (missions qui deviennent passées, Aujourd'hui/Demain).
@@ -61,11 +64,13 @@ export default function App() {
   }, []);
 
   useLayoutEffect(() => {
-    const el = dockRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setDockH(el.getBoundingClientRect().height));
-    ro.observe(el);
-    return () => ro.disconnect();
+    // Les feuilles se posent en bas de l'écran : on ne réserve que la marge et la zone de sécurité.
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;visibility:hidden;padding-bottom:env(safe-area-inset-bottom,0px)';
+    document.body.appendChild(probe);
+    const sab = parseFloat(getComputedStyle(probe).paddingBottom) || 0;
+    probe.remove();
+    setDockH(8 + sab);
   }, []);
 
   useEffect(() => {
@@ -165,6 +170,11 @@ export default function App() {
       <div className="topleft">
         <Upcoming ref={panelRef} missions={upcoming} collapsed={panelCollapsed} onToggle={togglePanel} today={today}
           onOpen={openDetail} onSeeAll={() => setView({ kind: 'list' })} onNew={() => setView({ kind: 'form', editId: null })} />
+        {sim && (
+          <span className="status-chip status-chip--dev" role="status" data-testid="sim-chip">
+            Lumière simulée · {sim}
+          </span>
+        )}
         {(!online || mapError) && (
           <span className="status-chip" role="status" data-testid="net-status">
             <UiIcon name="wifiOff" size={16} />
@@ -186,18 +196,17 @@ export default function App() {
         <GroupList missions={groupMissions} onClose={() => setView({ kind: 'none' })} onOpen={openDetail} />
       )}
 
-      <nav ref={dockRef} className="dock" aria-label="Commandes">
-        <button type="button" className={`dockbtn${view.kind === 'list' ? ' is-on' : ''}`} onClick={() => setView(view.kind === 'list' ? { kind: 'none' } : { kind: 'list' })}>
-          <UiIcon name="list" size={22} />
-          <span>Missions{active.length ? ` (${active.length})` : ''}</span>
+      <nav className={`dock${view.kind === 'none' ? '' : ' dock--under'}`} aria-label="Commandes">
+        <button type="button" className={`fab fab--sm${view.kind === 'list' ? ' is-on' : ''}`} title="Toutes les missions"
+          aria-label={`Missions${active.length ? ` (${active.length})` : ''}`}
+          onClick={() => setView(view.kind === 'list' ? { kind: 'none' } : { kind: 'list' })}>
+          <UiIcon name="list" size={19} />
         </button>
-        <button type="button" className="dockbtn dockbtn--main" onClick={() => setView({ kind: 'form', editId: null })}>
+        <button type="button" className="fab fab--sm" title="Recentrer sur Tours et Ballan-Miré" aria-label="Recentrer" onClick={() => mapRef.current?.recenter()}>
+          <UiIcon name="target" size={19} />
+        </button>
+        <button type="button" className="fab fab--main" title="Nouvelle mission" aria-label="Nouvelle mission" onClick={() => setView({ kind: 'form', editId: null })}>
           <UiIcon name="plus" size={24} />
-          <span>Nouvelle mission</span>
-        </button>
-        <button type="button" className="dockbtn" onClick={() => mapRef.current?.recenter()}>
-          <UiIcon name="target" size={22} />
-          <span>Recentrer</span>
         </button>
       </nav>
 

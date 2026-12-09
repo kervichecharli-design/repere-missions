@@ -23,3 +23,8 @@ export function homeBounds(): [[number, number], [number, number]] {
   );
   return [[b[0], b[1]], [b[2], b[3]]];
 }
+
+export function homeCenter(): [number, number] {
+  const [[w, s], [e, n]] = homeBounds();
+  return [(w + e) / 2, (s + n) / 2];
+}

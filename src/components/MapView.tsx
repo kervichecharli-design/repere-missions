@@ -2,8 +2,9 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { buildStyle } from '../lib/mapStyle';
-import { homeBounds, MAP_STYLE_URL } from '../lib/config';
+import { buildStyle, FIRST_LABEL_LAYER, mixPalette, type Palette } from '../lib/mapStyle';
+import { lightNow, MERC_MAX_LAT, nightness, onLightChange, shadeImage, sunAltitude } from '../lib/sun';
+import { homeBounds, homeCenter, MAP_STYLE_URL } from '../lib/config';
 import { iconSvg } from '../lib/icons';
 import { categoryOf, type Mission } from '../lib/types';
 
@@ -26,6 +27,34 @@ interface Props {
 }
 
 const VIEW_KEY = 'repere:view';
+const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+/**
+ * Ambiance de la carte selon le Soleil réel au centre de la vue.
+ * Vue monde (z ≤ 3) : palette de jour + ombre de nuit mondiale. De z3 à z5, l'ombre s'efface
+ * et la palette locale (jour, crépuscule ou nuit au centre de la carte) prend le relais.
+ */
+function themeAt(lng: number, lat: number, zoom: number) {
+  const w = Math.min(1, Math.max(0, (zoom - 3) / 2));
+  const t = w * nightness(sunAltitude(lat, lng));
+  return Math.round(t * 50) / 50; // pas de 2 % : évite des mises à jour inutiles
+}
+
+function applyPalette(map: maplibregl.Map, P: Palette) {
+  // Seules les couleurs changent : pas de rechargement des tuiles, zoom et sélection conservés.
+  for (const layer of buildStyle(P).layers) {
+    const paint = (layer as { paint?: Record<string, unknown> }).paint;
+    if (!paint || !map.getLayer(layer.id)) continue;
+    for (const [k, v] of Object.entries(paint)) {
+      if (k.endsWith('color')) map.setPaintProperty(layer.id, k as never, v as never);
+    }
+  }
+  document.documentElement.style.setProperty('--land', P.land);
+}
+
+const SHADE_COORDS: [[number, number], [number, number], [number, number], [number, number]] = [
+  [-180, MERC_MAX_LAT], [180, MERC_MAX_LAT], [180, -MERC_MAX_LAT], [-180, -MERC_MAX_LAT],
+];
 
 function safeTop() {
   const v = getComputedStyle(document.documentElement).getPropertyValue('--sat');
@@ -75,11 +104,11 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         center: [m.place.lng, m.place.lat],
         zoom: Math.max(map.getZoom(), m.place.precision === 'commune' ? 13 : 16),
         offset: [0, targetY - h / 2],
-        duration: 700,
+        duration: reduceMotion() ? 0 : 800,
       });
     },
     recenter() {
-      mapRef.current?.fitBounds(homeBounds(), { padding: homePadding(), duration: 900 });
+      mapRef.current?.fitBounds(homeBounds(), { padding: homePadding(), duration: reduceMotion() ? 0 : 900 });
     },
     map: () => mapRef.current,
   }));
@@ -92,9 +121,13 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
     } catch {
       /* stockage indisponible */
     }
+    const startT = saved ? themeAt(saved.c[0], saved.c[1], saved.z) : themeAt(...homeCenter(), 11);
+    const startStyle = buildStyle(mixPalette(startT));
+    if (reduceMotion()) startStyle.transition = { duration: 0, delay: 0 };
+    document.documentElement.style.setProperty('--land', mixPalette(startT).land);
     const map = new maplibregl.Map({
       container: el.current,
-      style: MAP_STYLE_URL || buildStyle(),
+      style: MAP_STYLE_URL || startStyle,
       ...(saved ? { center: saved.c, zoom: saved.z } : { bounds: homeBounds(), fitBoundsOptions: { padding: homePadding() } }),
       minZoom: 0,
       maxZoom: 19,
@@ -129,9 +162,49 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         /* ignore */
       }
     });
+    // ---- Jour / nuit ----
+    let curT = startT;
+    let shadeAt = 0;
+    const themed = !MAP_STYLE_URL;
+    const updateLight = (force = false) => {
+      if (!themed || !map.isStyleLoaded()) return;
+      const c = map.getCenter();
+      const t = themeAt(c.lng, c.lat, map.getZoom());
+      if (force || t !== curT) {
+        curT = t;
+        applyPalette(map, mixPalette(t));
+      }
+      const now = lightNow().getTime();
+      const src = map.getSource('night') as maplibregl.ImageSource | undefined;
+      if (src && (force || Math.abs(now - shadeAt) > 120_000)) {
+        shadeAt = now;
+        src.updateImage({ url: shadeImage(new Date(now)), coordinates: SHADE_COORDS });
+      }
+      el.current?.setAttribute('data-night', String(curT));
+    };
+    map.on('load', () => {
+      if (!themed) return;
+      shadeAt = lightNow().getTime();
+      map.addSource('night', { type: 'image', url: shadeImage(new Date(shadeAt)), coordinates: SHADE_COORDS });
+      map.addLayer({
+        id: 'night-shade', type: 'raster', source: 'night',
+        paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 2.5, 1, 4.5, 0], 'raster-fade-duration': 0, 'raster-resampling': 'linear' },
+      }, FIRST_LABEL_LAYER);
+      updateLight();
+    });
+    map.on('moveend', () => updateLight());
+    const onVis = () => document.visibilityState === 'visible' && updateLight();
+    document.addEventListener('visibilitychange', onVis);
+    const tick = window.setInterval(() => updateLight(), 60_000);
+    const offLight = onLightChange(() => updateLight(true));
+    (window as unknown as { __light: () => number }).__light = () => curT; // aide aux tests
+
     const ro = new ResizeObserver(() => map.resize());
     ro.observe(el.current);
     return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.clearInterval(tick);
+      offLight();
       ro.disconnect();
       map.remove();
       mapRef.current = null;
@@ -166,7 +239,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         'aria-label',
         sorted.length > 1 ? `${sorted.length} missions à cet endroit` : `Mission : ${lead.title}`,
       );
-      node.innerHTML = `<span class="pin__halo"></span><span class="pin__body">${iconSvg(lead.icon, 22, 2.2)}</span><span class="pin__tip"></span>${
+      node.innerHTML = `<span class="pin__halo"></span><span class="pin__body">${iconSvg(lead.icon, 17, 2.2)}</span><span class="pin__tip"></span>${
         sorted.length > 1 ? `<span class="pin__count">${sorted.length}</span>` : ''
       }`;
       node.addEventListener('click', (ev) => {

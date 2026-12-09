@@ -19,6 +19,7 @@ const UI: Record<string, string> = {
   trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>',
   search: '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>',
   wifiOff: '<path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5-2.6M19 13a10 10 0 0 0-2.4-1.7M2 9.5a15 15 0 0 1 4.3-2.6M12 20h.01"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
   quote: '<path d="M6 17c-1.5-1-2-2.5-2-4.5C4 9 6 7 9 6.5M15 17c-1.5-1-2-2.5-2-4.5 0-3.5 2-5.5 5-6"/>',
 };
 export function UiIcon({ name, size = 20 }: { name: keyof typeof UI | string; size?: number }) {
@@ -26,7 +27,7 @@ export function UiIcon({ name, size = 20 }: { name: keyof typeof UI | string; si
     <span
       className="ico"
       dangerouslySetInnerHTML={{
-        __html: `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${UI[name] ?? ''}</svg>`,
+        __html: `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${size <= 16 ? 2.2 : 1.9}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${UI[name] ?? ''}</svg>`,
       }}
     />
   );
