@@ -164,6 +164,18 @@ export function buildStyle(P: Palette = DAY): StyleSpecification {
     glyphs: GLYPHS_URL,
     sources: { omt: { type: 'vector', url: TILEJSON_URL } },
     transition: { duration: 900, delay: 0 },
+    // Globe à l'échelle mondiale ; MapLibre repasse seul en projection plane en s'approchant du sol.
+    projection: { type: 'globe' },
+    // Halo atmosphérique bleuté très fin, visible autour du globe et effacé à l'approche de la ville.
+    sky: {
+      'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 0.28, 4, 0.18, 6, 0],
+      'sky-color': '#03050a',
+      'horizon-color': '#0b1630',
+      'fog-color': '#0b1630',
+      'sky-horizon-blend': 0.4,
+      'horizon-fog-blend': 0.5,
+      'fog-ground-blend': 0.9,
+    },
     layers: [
       { id: 'background', type: 'background', paint: { 'background-color': P.land } },
 

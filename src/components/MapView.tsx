@@ -14,6 +14,12 @@ export interface MapHandle {
   /** Centre la carte sur la mission en laissant `bottomPx` libres en bas (fiche). */
   focus: (m: Mission, bottomPx: number, topPx?: number) => void;
   recenter: () => void;
+  /**
+   * Trajet continu jusqu'au repère (globe → quartier). Le lieu est cadré au-dessus de la zone
+   * `bottomPx` où la fiche va remonter. `arrived` est appelé à l'arrivée, `aborted` si l'utilisateur
+   * a repris la main pendant le trajet.
+   */
+  fly: (m: Mission, bottomPx: number, topPx: number, arrived: () => void, aborted: () => void) => void;
   map: () => maplibregl.Map | null;
 }
 
@@ -107,6 +113,41 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         duration: reduceMotion() ? 0 : 800,
       });
     },
+    fly(m, bottomPx, topPx, arrived, aborted) {
+      const map = mapRef.current;
+      if (!map) return;
+      const zoom = m.place.precision === 'commune' ? 13 : 16.5;
+      const offset: [number, number] = [0, (topPx - bottomPx) / 2];
+      if (reduceMotion()) {
+        map.jumpTo({ center: [m.place.lng, m.place.lat], zoom });
+        map.panBy([-offset[0], -offset[1]], { duration: 0 });
+        arrived();
+        return;
+      }
+      let userTook = false;
+      const take = () => { userTook = true; };
+      const evs = ['mousedown', 'touchstart', 'wheel'] as const;
+      evs.forEach((e) => map.on(e, take));
+      map.stop();
+      // Écouteur posé avant le départ : un trajet très court peut se terminer immédiatement.
+      map.once('moveend', () => {
+        evs.forEach((e) => map.off(e, take));
+        if (userTook) return aborted();
+        // La fiche remonte quand les rues sont dessinées (au plus 2,5 s d'attente sur réseau lent).
+        let done = false;
+        const go = () => { if (!done) { done = true; arrived(); } };
+        if (map.loaded() && map.areTilesLoaded()) return go();
+        map.once('idle', go);
+        window.setTimeout(go, 2500);
+      });
+      map.flyTo({
+        center: [m.place.lng, m.place.lat], zoom, offset,
+        curve: 1.5, essential: true, // mouvement réduit géré plus haut
+        // Durée fixée d'après l'écart d'échelle (avec speed seul, un trop long trajet devient un saut).
+        duration: Math.min(5600, Math.max(900, 900 + Math.abs(zoom - map.getZoom()) * 320)), maxDuration: 8000,
+        easing: (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2),
+      });
+    },
     recenter() {
       mapRef.current?.fitBounds(homeBounds(), { padding: homePadding(), duration: reduceMotion() ? 0 : 900 });
     },
@@ -121,7 +162,9 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
     } catch {
       /* stockage indisponible */
     }
-    const startT = saved ? themeAt(saved.c[0], saved.c[1], saved.z) : themeAt(...homeCenter(), 11);
+    // Ouverture sur le globe, tourné vers Tours : la démo part toujours de la vue mondiale.
+    saved = { c: [homeCenter()[0] + 8, 32], z: 1.25 };
+    const startT = themeAt(saved.c[0], saved.c[1], saved.z);
     const startStyle = buildStyle(mixPalette(startT));
     if (reduceMotion()) startStyle.transition = { duration: 0, delay: 0 };
     document.documentElement.style.setProperty('--land', mixPalette(startT).land);
@@ -213,6 +256,36 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Préchargement des tuiles autour des missions : la descente globe → rue ne traverse pas de zone vide.
+  const warmed = useRef(new Set<string>());
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const warm = () => {
+      const src = map.getSource('omt') as maplibregl.VectorTileSource | undefined;
+      const tpl = src?.tiles?.[0];
+      if (!tpl) return;
+      for (const m of missions.slice(0, 6)) {
+        const key = `${m.place.lng.toFixed(4)},${m.place.lat.toFixed(4)}`;
+        if (warmed.current.has(key)) continue;
+        warmed.current.add(key);
+        for (const z of [5, 7, 9, 11, 12, 13, 14]) {
+          const n = 2 ** z;
+          const fx = ((m.place.lng + 180) / 360) * n;
+          const r = (m.place.lat * Math.PI) / 180;
+          const fy = ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n;
+          const xs = z >= 13 ? [Math.floor(fx - 0.5), Math.floor(fx + 0.5)] : [Math.floor(fx)];
+          const ys = z >= 13 ? [Math.floor(fy - 0.5), Math.floor(fy + 0.5)] : [Math.floor(fy)];
+          for (const x of xs) for (const y of ys) {
+            fetch(tpl.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y))).catch(() => {});
+          }
+        }
+      }
+    };
+    if (map.getSource('omt') && (map.getSource('omt') as maplibregl.VectorTileSource).tiles) warm();
+    else map.once('idle', warm);
+  }, [missions]);
+
   // Synchronise les repères DOM avec les missions.
   useEffect(() => {
     const map = mapRef.current;
@@ -246,7 +319,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         ev.stopPropagation();
         onSelectRef.current(sorted.map((m) => m.id));
       });
-      const mk = new maplibregl.Marker({ element: node, anchor: 'bottom' })
+      const mk = new maplibregl.Marker({ element: node, anchor: 'bottom', opacityWhenCovered: '0' })
         .setLngLat([lead.place.lng, lead.place.lat])
         .addTo(map);
       if (isSel) mk.getElement().style.zIndex = '5';

@@ -42,10 +42,10 @@ h2 { font-weight: 600; letter-spacing: -0.01em; }
 .ico { display: inline-flex; line-height: 0; }
 .muted { color: var(--ink-2); }
 .warn { color: #ffc2a8; }
-:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
+:focus-visible { outline: 2px solid rgba(238,241,246,.8); outline-offset: 2px; }
 
 .app { position: fixed; inset: 0; }
-.map { position: absolute; inset: 0; }
+.map { position: absolute; inset: 0; background: radial-gradient(120% 80% at 50% 45%, #070b16 0%, #020308 70%); }
 
 /* ---------- Panneau « Missions à venir » (haut gauche, ≈ 200 px sur téléphone) ---------- */
 .topleft {
@@ -88,7 +88,7 @@ h2 { font-weight: 600; letter-spacing: -0.01em; }
 .up__empty { padding: 10px 12px 12px; display: grid; gap: 8px; justify-items: start; border-top: 1px solid var(--line); }
 .up__empty p { margin: 0; color: var(--ink-2); font-size: 12.5px; }
 .up__new {
-  min-height: 32px; padding: 0 10px; border-radius: var(--r-sm); border: 0; background: var(--coral); color: var(--coral-ink);
+  min-height: 32px; padding: 0 10px; border-radius: var(--r-sm); border: 0; background: var(--ink); color: var(--surface);
   display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600;
 }
 .status-chip {
@@ -153,8 +153,8 @@ h2 { font-weight: 600; letter-spacing: -0.01em; }
   width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center;
   background: rgba(19, 28, 48, 0.94); color: var(--ink); box-shadow: var(--shadow);
 }
-.fab.is-on { color: var(--coral); }
-.fab--main { width: 54px; height: 54px; background: var(--coral); color: var(--coral-ink); border: 0; }
+.fab.is-on { background: var(--surface-3); }
+.fab--main { width: 52px; height: 52px; background: var(--ink); color: var(--surface); border: 0; }
 .fab--main:active { filter: brightness(1.08); }
 
 /* ---------- Feuilles ---------- */
@@ -241,7 +241,7 @@ h2 { font-weight: 600; letter-spacing: -0.01em; }
 }
 .btn--sm { min-height: 36px; font-size: 13px; padding: 0 12px; }
 .btn--ghost { background: transparent; }
-.btn--primary { background: var(--coral); color: var(--coral-ink); border: 0; font-weight: 600; }
+.btn--primary { background: var(--ink); color: var(--surface); border: 0; font-weight: 600; }
 .btn--danger { background: transparent; color: var(--danger); border-color: rgba(255, 133, 147, .4); }
 .confirm .btn--danger { background: #e2566a; color: #fff; border: 0; font-weight: 600; }
 .btn--block { width: 100%; min-height: 48px; font-size: 15px; }
@@ -272,7 +272,7 @@ h2 { font-weight: 600; letter-spacing: -0.01em; }
   background: var(--surface-2); color: var(--ink); font: inherit; font-size: 16px;
 }
 .input::placeholder { color: var(--ink-3); }
-.input:focus { outline: none; border-color: var(--coral); box-shadow: 0 0 0 3px var(--coral-soft); }
+.input:focus { outline: none; border-color: rgba(238,241,246,.55); box-shadow: 0 0 0 3px rgba(238,241,246,.08); }
 .input.is-invalid, .is-invalid .input { border-color: var(--danger); }
 .input--area { resize: none; min-height: 64px; line-height: 1.4; }
 input[type='date'], input[type='time'] { color-scheme: dark; appearance: none; -webkit-appearance: none; min-height: 44px; }

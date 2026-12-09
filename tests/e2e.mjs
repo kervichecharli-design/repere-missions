@@ -18,6 +18,11 @@ const shot = (n) => page.screenshot({ path: `${OUT}-${n}.png` });
 
 await page.goto(URL0);
 await idle(); await page.waitForTimeout(1500);
+await shot('00-globe');
+ok(await page.evaluate(() => window.__map.getProjection()?.type === 'globe' && window.__map.getZoom() < 2), 'Ouverture sur le globe');
+// L'appli s'ouvre sur le globe : « Recentrer » ramène au cadrage Tours – Ballan-Miré.
+await page.locator('.dock').getByRole('button', { name: 'Recentrer' }).click();
+await page.waitForTimeout(1500); await idle(); await page.waitForTimeout(1000);
 await shot('01-home');
 
 // 1. Tours et Ballan-Miré visibles au-dessus de la barre de commandes
@@ -124,7 +129,7 @@ await page.getByRole('button', { name: 'Fermer' }).click();
 // 7. Depuis la liste (tri par date)
 await page.locator('.dock').getByRole('button', { name: /^Missions/ }).click();
 const rows = await page.getByTestId('list-active').locator('.row__title').allTextContents();
-ok(rows.join('|') === 'Passage chez le coiffeur|Balade', `Liste triée par date : ${rows.join(' → ')}`);
+ok(rows.filter((r) => r !== 'Un verre avec Clara').join('|') === 'Passage chez le coiffeur|Balade' && rows[0] === 'Un verre avec Clara', `Liste triée par date : ${rows.join(' → ')}`);
 await shot('07-liste');
 await page.getByTestId('list-active').getByText('Passage chez le coiffeur').click();
 await page.getByTestId('mission-detail').waitFor();

@@ -5,18 +5,50 @@ import { MissionForm } from './components/MissionForm';
 import { Confirm, GroupList, MissionDetail, MissionList } from './components/Sheets';
 import { UiIcon } from './components/Icon';
 import { Upcoming } from './components/Upcoming';
-import { todayLocal } from './lib/time';
+import { deviceTimeZone, todayLocal, wallTimeToIso } from './lib/time';
 import { deleteMission, loadMissions, requestPersistence, saveMission } from './lib/db';
 import type { Mission } from './lib/types';
 
 type View =
   | { kind: 'none' }
   | { kind: 'detail'; id: string }
+  | { kind: 'flying'; id: string }
   | { kind: 'list' }
   | { kind: 'group'; ids: string[] }
   | { kind: 'form'; editId: string | null };
 
 const byStart = (a: Mission, b: Mission) => a.startsAt.localeCompare(b.startsAt) || a.createdAt.localeCompare(b.createdAt);
+
+/** Mission de démonstration à Tours, ajoutée une seule fois (supprimable comme les autres). */
+const DEMO_ID = 'demo-un-verre-avec-clara';
+async function withDemo(all: Mission[]): Promise<Mission[]> {
+  const today = todayLocal();
+  const late = new Date().getHours() >= 18;
+  const [y, mo, d] = today.split('-').map(Number);
+  const t = new Date(y, mo - 1, d + (late ? 1 : 0));
+  const date = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+  const existing = all.find((m) => m.id === DEMO_ID);
+  let seeded = false;
+  try { seeded = localStorage.getItem('repere:demo') === '1'; } catch { /* ignore */ }
+  // Déjà présente : on la recale sur aujourd'hui tant que personne ne l'a modifiée.
+  if (existing && !(existing.status === 'active' && existing.updatedAt === existing.createdAt && existing.date < date)) return all;
+  if (!existing && seeded) return all;
+  const now = new Date().toISOString();
+  const tz = deviceTimeZone();
+  const demo: Mission = {
+    id: DEMO_ID, schemaVersion: 1, title: 'Un verre avec Clara',
+    place: { label: 'Place Plumereau 37000 Tours', name: 'Place Plumereau', city: 'Tours', postcode: '37000', citycode: '37261',
+      lng: 0.683596, lat: 47.395353, precision: 'adresse', source: 'demo' },
+    date, time: '18:00', timeZone: tz, startsAt: wallTimeToIso(date, '18:00', tz),
+    category: 'sortie', icon: 'glass', note: 'Je connais une terrasse qui va te plaire.',
+    status: 'active', visibility: 'private', createdAt: now, updatedAt: now,
+  };
+  try {
+    await saveMission(demo);
+    localStorage.setItem('repere:demo', '1');
+  } catch { /* la démo reste en mémoire */ }
+  return [...all.filter((m) => m.id !== DEMO_ID), demo];
+}
 
 export default function App() {
   const [missions, setMissions] = useState<Mission[]>([]);
@@ -50,7 +82,7 @@ export default function App() {
 
   useEffect(() => {
     loadMissions()
-      .then((m) => setMissions(m))
+      .then(async (m) => setMissions(await withDemo(m)))
       .catch((e) => setDbError(`Stockage local indisponible : ${(e as Error).message}`))
       .finally(() => setLoaded(true));
     const on = () => setOnline(true);
@@ -96,8 +128,9 @@ export default function App() {
       try { localStorage.setItem('repere:upCollapsed', v ? '1' : '0'); } catch { /* ignore */ }
     } else setPeek((p) => !p);
   }
-  const selectedId = view.kind === 'detail' ? view.id : null;
+  const selectedId = view.kind === 'detail' || view.kind === 'flying' ? view.id : null;
   const selected = missions.find((m) => m.id === selectedId) ?? null;
+  const detailOpen = view.kind === 'detail';
   const onMap = useMemo(
     () => (selected && selected.status === 'done' ? [...active, selected] : active),
     [active, selected],
@@ -107,6 +140,18 @@ export default function App() {
     pendingFocus.current = m.id;
     setView({ kind: 'detail', id: m.id });
   }, []);
+
+  /** Trajet continu vers la mission (globe → quartier), puis la fiche remonte. */
+  const SHEET_GUESS = 300; // hauteur approximative de la fiche, pour cadrer le lieu au-dessus
+  const flyTo = useCallback((m: Mission) => {
+    const map = mapRef.current;
+    if (!map) return openDetail(m);
+    setView({ kind: 'flying', id: m.id });
+    const top = (document.querySelector('.up')?.getBoundingClientRect().top ?? 10) + 52;
+    map.fly(m, SHEET_GUESS + dockH, top,
+      () => openDetail(m),
+      () => setView((v) => (v.kind === 'flying' ? { kind: 'none' } : v)));
+  }, [openDetail, dockH]);
 
   const onDetailHeight = useCallback(
     (h: number) => {
@@ -155,7 +200,7 @@ export default function App() {
   function onMarker(ids: string[]) {
     if (ids.length === 1) {
       const m = missions.find((x) => x.id === ids[0]);
-      if (m) openDetail(m);
+      if (m) flyTo(m);
     } else setView({ kind: 'group', ids });
   }
 
@@ -169,7 +214,7 @@ export default function App() {
 
       <div className="topleft">
         <Upcoming ref={panelRef} missions={upcoming} collapsed={panelCollapsed} onToggle={togglePanel} today={today}
-          onOpen={openDetail} onSeeAll={() => setView({ kind: 'list' })} onNew={() => setView({ kind: 'form', editId: null })} />
+          onOpen={flyTo} onSeeAll={() => setView({ kind: 'list' })} onNew={() => setView({ kind: 'form', editId: null })} />
         {sim && (
           <span className="status-chip status-chip--dev" role="status" data-testid="sim-chip">
             Lumière simulée · {sim}
@@ -183,17 +228,17 @@ export default function App() {
         )}
       </div>
 
-      {view.kind === 'detail' && selected && (
+      {detailOpen && selected && (
         <MissionDetail key={selected.id} m={selected} onClose={() => setView({ kind: 'none' })} onHeight={onDetailHeight}
           onEdit={() => setView({ kind: 'form', editId: selected.id })}
           onDone={() => handleDone(selected)} onDelete={() => setConfirmDel(selected)} />
       )}
       {view.kind === 'list' && (
-        <MissionList active={active} done={done} onClose={() => setView({ kind: 'none' })} onOpen={openDetail}
+        <MissionList active={active} done={done} onClose={() => setView({ kind: 'none' })} onOpen={flyTo}
           onNew={() => setView({ kind: 'form', editId: null })} />
       )}
       {view.kind === 'group' && (
-        <GroupList missions={groupMissions} onClose={() => setView({ kind: 'none' })} onOpen={openDetail} />
+        <GroupList missions={groupMissions} onClose={() => setView({ kind: 'none' })} onOpen={flyTo} />
       )}
 
       <nav className={`dock${view.kind === 'none' ? '' : ' dock--under'}`} aria-label="Commandes">

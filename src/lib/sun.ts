@@ -82,7 +82,7 @@ export const MERC_MAX_LAT = 85.0511287798066;
  * Ombre de nuit mondiale, dessinée directement en projection Mercator (pour une image posée sur la carte).
  * Bordure adoucie : l'ombre commence au coucher (≈ +1°) et atteint son maximum vers −10°.
  */
-export function shadeImage(at: Date, size = 256, maxAlpha = 0.55): string {
+export function shadeImage(at: Date, size = 256, maxAlpha = 0.72): string {
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
@@ -103,9 +103,9 @@ export function shadeImage(at: Date, size = 256, maxAlpha = 0.55): string {
       const k = Math.min(1, Math.max(0, (1 - alt) / 11)); // +1° → 0 ; −10° → 1
       const a = k * k * (3 - 2 * k) * maxAlpha;
       const i = (y * size + x) * 4;
-      img.data[i] = 12;
-      img.data[i + 1] = 22;
-      img.data[i + 2] = 52;
+      img.data[i] = 4;
+      img.data[i + 1] = 10;
+      img.data[i + 2] = 28;
       img.data[i + 3] = Math.round(a * 255);
     }
   }
