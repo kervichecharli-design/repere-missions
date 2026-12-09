@@ -382,25 +382,41 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
       const tip = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10, className: 'ptip', maxWidth: '260px', anchor: 'bottom' });
       let tipKey = '';
       const hideTip = () => { if (tipKey) { tip.remove(); tipKey = ''; } map.getCanvas().style.cursor = ''; };
-      const canHover = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches ?? false;
-      if (canHover) {
-        map.on('mousemove', (e) => {
-          if (onMarker(e.originalEvent) || map.isMoving()) return hideTip();
-          const f = placeAt(e.point, 6);
-          if (!f) return hideTip();
-          const p = toPlace(f);
-          map.getCanvas().style.cursor = 'pointer';
-          if (tipKey === p.id) return;
-          tipKey = p.id;
-          tipEl.replaceChildren();
-          const n = document.createElement('strong'); n.textContent = p.name;
-          const c = document.createElement('span'); c.textContent = ` · ${p.category}`;
-          tipEl.append(n, c);
-          tip.setLngLat([p.lng, p.lat]).setDOMContent(tipEl).addTo(map);
-        });
-        map.getCanvas().addEventListener('mouseleave', hideTip);
-        map.on('movestart', hideTip);
-      }
+      // Survol : décidé par le type de pointeur réel (souris), pas par une media query — certains PC Windows
+      // (écran tactile, appli de bureau) répondent « pas de survol » alors qu'une souris est branchée.
+      // Même détection et mêmes couches que le clic (placeAt, tolérance MOUSE_TOL).
+      const MOUSE_TOL = 8, TOUCH_TOL = 16;
+      let lastPointer: string = 'mouse';
+      const box = map.getCanvasContainer();
+      let raf = 0;
+      let pending: PointerEvent | null = null;
+      const hover = () => {
+        raf = 0;
+        const ev = pending; pending = null;
+        if (!ev) return;
+        if (onMarker(ev) || map.isMoving()) return hideTip();
+        const r = box.getBoundingClientRect();
+        const f = placeAt(new maplibregl.Point(ev.clientX - r.left, ev.clientY - r.top), MOUSE_TOL);
+        if (!f) return hideTip();
+        const p = toPlace(f);
+        map.getCanvas().style.cursor = 'pointer';
+        if (tipKey === p.id) return;
+        tipKey = p.id;
+        tipEl.replaceChildren();
+        const n = document.createElement('strong'); n.textContent = p.name;
+        const c = document.createElement('span'); c.textContent = ` · ${p.category}`;
+        tipEl.append(n, c);
+        tip.setLngLat([p.lng, p.lat]).setDOMContent(tipEl).addTo(map);
+      };
+      box.addEventListener('pointerdown', (ev) => { lastPointer = ev.pointerType; if (ev.pointerType !== 'mouse') hideTip(); });
+      box.addEventListener('pointermove', (ev) => {
+        lastPointer = ev.pointerType;
+        if (ev.pointerType !== 'mouse' || ev.buttons) return; // pas d'infobulle au doigt ni pendant un glisser
+        pending = ev;
+        if (!raf) raf = requestAnimationFrame(hover);
+      });
+      box.addEventListener('pointerleave', hideTip);
+      map.on('movestart', hideTip);
       (window as unknown as { __placeAt?: (x: number, y: number) => string | null }).__placeAt = (x, y) => {
         const f = placeAt(new maplibregl.Point(x, y), 14); return f ? toPlace(f).name : null;
       }; // aide aux tests
@@ -408,7 +424,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         if (onMarker(e.originalEvent)) return; // la mission garde la priorité
         const cl = map.queryRenderedFeatures([[e.point.x - 4, e.point.y - 4], [e.point.x + 4, e.point.y + 4]], { layers: ['places-cluster'] })[0];
         if (cl) { map.easeTo({ center: (cl.geometry as GeoJSON.Point).coordinates as [number, number], zoom: map.getZoom() + 2 }); return; }
-        const f = placeAt(e.point, canHover ? 8 : 16); // au doigt, une zone plus large
+        const f = placeAt(e.point, lastPointer === 'mouse' ? MOUSE_TOL : TOUCH_TOL); // au doigt, une zone plus large
         if (!f) return;
         hideTip();
         onPlaceRef.current?.(toPlace(f));
