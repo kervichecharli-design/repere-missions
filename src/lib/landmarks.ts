@@ -44,6 +44,11 @@ export interface Landmark {
   /** Taille des petits bouts (1 = 0,4 m). */
   walkerScale: number;
   walkers: LandmarkWalker[];
+  /** Identifiants des volumes génériques de la carte à retirer (OSM way × 10 dans OpenFreeMap), quand le bâtiment
+   * a une hauteur propre et n'est donc pas fusionné avec ses voisins. */
+  hideIds?: number[];
+  /** Mission de démo seulement (sinon le monument s'affiche pour tout le monde). */
+  demoOnly?: boolean;
   /** Demi-taille (m) de la zone d'ombres portées. */
   shadowHalf: number;
 }
@@ -70,7 +75,7 @@ export const SAINT_GATIEN: Landmark = {
   scale: 1,
   ground: 0,
   minZoom: 15.6,
-  loadRadiusM: 2200,
+  loadRadiusM: 1300,
   // caméra sur la place, au sud-ouest, regard vers l'est-nord-est (axe de la nef) : façade, tours et repère
   view: { zoom: 18.2, pitch: 63, bearing: 62 },
   // parvis, devant le portail central (≈ 5 m devant la façade, côté rue Lavoisier)
@@ -87,4 +92,39 @@ export const SAINT_GATIEN: Landmark = {
   ],
 };
 
-export const LANDMARKS: Landmark[] = [SAINT_GATIEN];
+// --- Hôtel de ville (Laloux, 1904) : u le long de la façade (11,12° au nord de l'est), v vers l'arrière ---
+const HDV_ORIGIN = { lng: 0.689317, lat: 47.390618 };
+const hdv = (u: number, v: number): [number, number] => {
+  const a = (11.12 * Math.PI) / 180;
+  const e = 3.435 + u * Math.cos(a) - v * Math.sin(a), n = -15.375 + u * Math.sin(a) + v * Math.cos(a);
+  return [e, -n];
+};
+export const HOTEL_DE_VILLE: Landmark = {
+  id: 'hotel-de-ville', name: 'Hôtel de ville de Tours', model: 'scene/hotel-de-ville.glb',
+  origin: HDV_ORIGIN, rotationDeg: 0, scale: 1, ground: 0,
+  minZoom: 15.6, loadRadiusM: 1400,
+  // depuis la place Jean-Jaurès, regard vers le nord-nord-ouest (façade de face)
+  view: { zoom: 18.2, pitch: 60, bearing: -11 },
+  anchor: toLngLat(hdv(0.3, -14), HDV_ORIGIN),
+  townSkip: { ...toLngLat(hdv(0, 15), HDV_ORIGIN), r: 25, maxArea: 3000 }, // emprise OSM ≈ 2 295 m²
+  labelRadiusM: 45, walkerScale: 4, shadowHalf: 70, walkers: [],
+};
+
+/** Monument secondaire généré par blender/monuments.py : origine = centre de l'emprise OSM, pas de mission ni de personnages. */
+function simple(id: string, name: string, model: string, origin: { lng: number; lat: number }, bearing: number, area: number, osmWay?: number): Landmark {
+  return {
+    id, name, model: `scene/${model}.glb`, origin, rotationDeg: 0, scale: 1, ground: 0,
+    minZoom: 15.8, loadRadiusM: 900, view: { zoom: 18.4, pitch: 60, bearing }, anchor: origin,
+    townSkip: { ...origin, r: 14, maxArea: area * 1.6 }, labelRadiusM: 30, walkerScale: 4, shadowHalf: 0, walkers: [], hideIds: osmWay ? [osmWay * 10] : undefined,
+  };
+}
+export const SAINT_MARTIN = simple('saint-martin', 'Basilique Saint-Martin', 'basilique-saint-martin', { lng: 0.682969, lat: 47.39294 }, 190, 1408);
+export const TOUR_CHARLEMAGNE = simple('tour-charlemagne', 'Tour Charlemagne', 'tour-charlemagne', { lng: 0.682529, lat: 47.393325 }, 200, 261, 38539505);
+export const TOUR_HORLOGE = simple('tour-horloge', "Tour de l'Horloge", 'tour-horloge', { lng: 0.681839, lat: 47.39287 }, 0, 150, 38577947);
+export const GARE: Landmark = { ...simple('gare', 'Gare de Tours', 'gare-de-tours', { lng: 0.69368, lat: 47.38967 }, 145, 12877),
+  // centre de l'emprise (la halle s'étend vers les quais) : c'est lui que la maquette automatique compare
+  townSkip: { lng: 0.694222, lat: 47.389158, r: 20, maxArea: 14000 }, loadRadiusM: 1000 };
+export const CHATEAU = simple('chateau', 'Château de Tours', 'chateau-de-tours', { lng: 0.693721, lat: 47.397078 }, 180, 726);
+
+/** Monuments affichés sur la carte. Pour en ajouter un : modèle (blender/kit.py) + une entrée ici. */
+export const LANDMARKS: Landmark[] = [SAINT_GATIEN, HOTEL_DE_VILLE, SAINT_MARTIN, TOUR_CHARLEMAGNE, TOUR_HORLOGE, CHATEAU, GARE];

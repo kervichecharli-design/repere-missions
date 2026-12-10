@@ -72,7 +72,7 @@ export function createLandmarkLayer(map: maplibregl.Map, lm: Landmark, opts: { s
       const [three, { GLTFLoader }] = await Promise.all([import('three'), import('three/examples/jsm/loaders/GLTFLoader.js')]);
       T = three as unknown as Three;
       const loader = new GLTFLoader();
-      const [model, bouts] = await Promise.all([loader.loadAsync(base + lm.model), loader.loadAsync(`${base}scene/petits-bouts.glb`)]) as [GLTF, GLTF];
+      const [model, bouts] = await Promise.all([loader.loadAsync(base + lm.model), lm.walkers.length ? loader.loadAsync(`${base}scene/petits-bouts.glb`) : Promise.resolve(null)]) as [GLTF, GLTF | null];
       build(model, bouts);
       loadedAt = performance.now();
       map.triggerRepaint();
@@ -81,14 +81,14 @@ export function createLandmarkLayer(map: maplibregl.Map, lm: Landmark, opts: { s
     return loading;
   }
 
-  function build(model: GLTF, bouts: GLTF) {
+  function build(model: GLTF, bouts: GLTF | null) {
     const t = T!;
     scene = new t.Scene();
     camera = new t.Camera();
     hemi = new t.HemisphereLight(0xf3f1ff, 0xd8cbb0, 1.4);
     sun = new t.DirectionalLight(0xffe2b8, 2.5);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.castShadow = lm.shadowHalf > 0; // monuments secondaires : pas de carte d'ombres (coût sur téléphone)
+    const SM = lm.walkers.length ? 2048 : 1024; sun.shadow.mapSize.set(SM, SM);
     const sc = sun.shadow.camera as THREE_NS.OrthographicCamera;
     const H = lm.shadowHalf;
     sc.left = -H; sc.right = H; sc.top = H; sc.bottom = -H; sc.near = 1; sc.far = 600;
@@ -101,7 +101,8 @@ export function createLandmarkLayer(map: maplibregl.Map, lm: Landmark, opts: { s
     decor.traverse((o) => {
       const m = o as THREE_NS.Mesh;
       if (!m.isMesh) return;
-      m.castShadow = true; m.receiveShadow = true;
+      m.castShadow = lm.shadowHalf > 0; m.receiveShadow = lm.shadowHalf > 0;
+      m.frustumCulled = false; // matrice de projection MapLibre : le test de visibilité de three.js écarte à tort les pièces hautes (dômes, toits)
       const mat = m.material as THREE_NS.MeshStandardMaterial;
       mat.side = t.DoubleSide; // modèle simplifié : faces sans épaisseur (vitraux, gâbles)
       allMats.push(mat);
@@ -111,11 +112,11 @@ export function createLandmarkLayer(map: maplibregl.Map, lm: Landmark, opts: { s
     // ombres du monument sur la place (sol de la carte) : capteur d'ombres transparent
     const catcher = new t.Mesh(new t.PlaneGeometry(H * 2, H * 2), new t.ShadowMaterial({ opacity: 0.22, depthWrite: false }));
     catcher.rotation.x = -Math.PI / 2; catcher.position.y = 0.2; catcher.receiveShadow = true;
-    scene.add(catcher);
+    if (H > 0) scene.add(catcher);
 
     const disc = softDisc();
     const GY = 0.14; // trottoir / parvis de la maquette automatique
-    walkers = lm.walkers.map((cfg) => {
+    walkers = !bouts ? [] : lm.walkers.map((cfg) => {
       const src = bouts.scene.getObjectByName(cfg.name)!;
       const root = src.clone(true);
       root.scale.setScalar(S);
@@ -247,7 +248,7 @@ export function createLandmarkLayer(map: maplibregl.Map, lm: Landmark, opts: { s
       if (!renderer) {
         renderer = new T.WebGLRenderer({ canvas: map.getCanvas(), context: gl as WebGL2RenderingContext, antialias: true });
         renderer.autoClear = false;
-        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.enabled = lm.shadowHalf > 0;
         renderer.shadowMap.type = T.PCFSoftShadowMap;
         renderer.toneMapping = T.NeutralToneMapping;
       }
@@ -267,7 +268,8 @@ export function createLandmarkLayer(map: maplibregl.Map, lm: Landmark, opts: { s
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       renderer.resetState();
       renderer.render(scene, camera);
-      if (manualDt === null && (!still || kLoad < 1 || kZoom < 1) && (z >= 17.2 || kLoad < 1 || kZoom < 1)) map.triggerRepaint();
+      // rendu continu seulement pendant un fondu ou s'il y a des personnages (sinon : batterie)
+      if (manualDt === null && (kLoad < 1 || kZoom < 1 || (walkers.length > 0 && !still && z >= 17.2))) map.triggerRepaint();
     },
     prefetch: () => load(),
     ready: () => !!scene,
