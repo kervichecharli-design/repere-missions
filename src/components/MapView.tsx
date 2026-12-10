@@ -3,6 +3,7 @@ import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { createCritterLayer, type CritterLayer } from '../lib/critters';
+import { CAFE, createCafeSceneLayer, type CafeSceneLayer } from '../lib/cafeScene';
 import { buildStyle, FIRST_LABEL_LAYER, mixPalette, type Palette } from '../lib/mapStyle';
 import { lightNow, MERC_MAX_LAT, onLightChange, shadeImage, sunAltitude, themeMode } from '../lib/sun';
 import { MAP_STYLE_URL } from '../lib/config';
@@ -95,6 +96,23 @@ function themeAt(lng: number, lat: number, zoom: number) {
   return Math.round(t * 50) / 50; // pas de 2 % : évite des mises à jour inutiles
 }
 
+/** Mission posée au café de la démo (à quelques mètres de son seuil) : elle profite du décor 3D. */
+function atCafe(m: Mission) {
+  const dx = (m.place.lng - CAFE.lng) * 75400, dy = (m.place.lat - CAFE.lat) * 111320;
+  return m.place.precision !== 'commune' && Math.hypot(dx, dy) < 12;
+}
+/** Dans l'emprise du décor, les noms d'enseignes de la carte flotteraient devant les façades : on les retire. */
+function hidePoisInScene(map: maplibregl.Map) {
+  const r = 26 / 111320, rx = 26 / 75400;
+  const poly: GeoJSON.Polygon = { type: 'Polygon', coordinates: [[
+    [CAFE.lng - rx, CAFE.lat - r], [CAFE.lng + rx, CAFE.lat - r], [CAFE.lng + rx, CAFE.lat + r], [CAFE.lng - rx, CAFE.lat + r], [CAFE.lng - rx, CAFE.lat - r]]] };
+  for (const id of ['poi-label', 'poi-dot']) {
+    if (!map.getLayer(id)) continue;
+    const f = map.getFilter(id);
+    map.setFilter(id, (f ? ['all', f, ['!', ['within', poly]]] : ['!', ['within', poly]]) as maplibregl.FilterSpecification);
+  }
+}
+
 function applyPalette(map: maplibregl.Map, P: Palette) {
   // Seules les couleurs changent : pas de rechargement des tuiles, zoom et sélection conservés.
   for (const layer of buildStyle(P).layers) {
@@ -132,6 +150,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
 ) {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const cafeRef = useRef<CafeSceneLayer | null>(null);
   const markers = useRef(new Map<string, maplibregl.Marker>());
   const insetRef = useRef(bottomInset);
   insetRef.current = bottomInset;
@@ -159,7 +178,8 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
       const h = map.getContainer().clientHeight;
       // Le repère doit se trouver au milieu de la zone visible au-dessus de la fiche.
       const visibleTop = topPx ?? safeTop() + 64;
-      const targetY = visibleTop + (h - bottomPx - visibleTop) / 2;
+      // Décor du café : le seuil juste au-dessus de la fiche (la façade remplit la zone visible).
+      const targetY = atCafe(m) && cafeRef.current ? Math.max(visibleTop + (h - bottomPx - visibleTop) / 2, h - bottomPx - 120) : visibleTop + (h - bottomPx - visibleTop) / 2;
       map.easeTo({
         center: [m.place.lng, m.place.lat],
         zoom: Math.max(map.getZoom(), m.place.precision === 'commune' ? 13 : 16),
@@ -170,11 +190,17 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
     fly(m, bottomPx, topPx, arrived, aborted) {
       const map = mapRef.current;
       if (!map) return;
-      const zoom = m.place.precision === 'commune' ? 13 : 18.9; // zoom de rue : façades et petits bouts visibles
-      const offset: [number, number] = [0, (topPx - bottomPx) / 2];
-      const pitch = tiltPref() && zoom >= 15 ? TILT : 0;
+      // Le café de la démo a un décor 3D : cadrage dédié (au-dessus du trottoir, angle bas) et préchargement.
+      const scene = atCafe(m) ? cafeRef.current : null;
+      if (scene) void scene.prefetch().catch(() => {});
+      const zoom = scene ? CAFE.view.zoom : m.place.precision === 'commune' ? 13 : 18.9; // zoom de rue : façades et petits bouts visibles
+      const hh = map.getContainer().clientHeight;
+      // Décor : le seuil se pose juste au-dessus de la fiche, la façade occupe la zone visible.
+      const offset: [number, number] = [0, scene ? Math.max((topPx - bottomPx) / 2, hh - bottomPx - 120 - hh / 2) : (topPx - bottomPx) / 2];
+      const pitch = scene ? CAFE.view.pitch : tiltPref() && zoom >= 15 ? TILT : 0;
+      const bearing = scene ? CAFE.view.bearing : map.getBearing();
       if (reduceMotion()) {
-        map.jumpTo({ center: [m.place.lng, m.place.lat], zoom, pitch });
+        map.jumpTo({ center: [m.place.lng, m.place.lat], zoom, pitch, bearing });
         map.panBy([-offset[0], -offset[1]], { duration: 0 });
         arrived();
         return;
@@ -198,12 +224,14 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         // La fiche remonte quand les rues sont dessinées (au plus 2,5 s d'attente sur réseau lent).
         let done = false;
         const go = () => { if (!done) { done = true; arrived(); } };
-        if (map.loaded() && map.areTilesLoaded()) return go();
-        map.once('idle', go);
-        window.setTimeout(go, 2500);
+        // avec un décor : la fiche attend qu'il soit chargé (au plus 2,5 s, sinon la carte reste utilisable)
+        const ok = () => (!scene || scene.ready()) && map.loaded() && map.areTilesLoaded();
+        if (ok()) return go();
+        const poll = window.setInterval(() => { if (ok() || done) { window.clearInterval(poll); go(); } }, 120);
+        window.setTimeout(() => { window.clearInterval(poll); go(); }, 2500);
       });
       map.flyTo({
-        center: [m.place.lng, m.place.lat], zoom, offset, pitch,
+        center: [m.place.lng, m.place.lat], zoom, offset, pitch, bearing,
         curve: 1.5, essential: true, // mouvement réduit géré plus haut
         // Durée fixée d'après l'écart d'échelle (avec speed seul, un trop long trajet devient un saut).
         duration: Math.min(5600, Math.max(900, 900 + Math.abs(zoom - map.getZoom()) * 320)), maxDuration: 8000,
@@ -357,12 +385,12 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         ? { center: saved.c, zoom: saved.z, pitch: saved.p ?? 0, bearing: saved.b ?? 0 }
         : { bounds: homeView(hc), fitBoundsOptions: { padding: homePadding() } }),
       minZoom: 0,
-      maxZoom: 21,
+      maxZoom: 22,
       attributionControl: false,
       dragRotate: true,      // rotation à deux doigts ; « À plat » remet le nord en haut
       pitchWithRotate: false,
       touchPitch: true,
-      maxPitch: 60,
+      maxPitch: 70, // le coin de rue en maquette se regarde de près, angle bas
       renderWorldCopies: true,
     });
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
@@ -405,6 +433,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         curT = t;
         applyPalette(map, mixPalette(t));
         critters?.setNight(t);
+        cafeRef.current?.setNight(t);
       }
       const now = lightNow().getTime();
       const src = map.getSource('night') as maplibregl.ImageSource | undefined;
@@ -419,10 +448,18 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
     map.on('load', () => {
       // Petits bouts : créatures qui marchent dans les rues au zoom de rue (masquées par les bâtiments).
       if (map.getLayer('building-roof')) {
-        critters = createCritterLayer(map, { still: reduceMotion() });
-        map.addLayer(critters, map.getLayer('boundary-country') ? 'boundary-country' : undefined);
+        const before = map.getLayer('boundary-country') ? 'boundary-country' : undefined;
+        // Coin de rue en maquette (café de la démo) : décor Blender + deux personnages, chargé à l'approche.
+        cafeRef.current = createCafeSceneLayer(map, { still: reduceMotion(), base: import.meta.env.BASE_URL });
+        map.addLayer(cafeRef.current, before);
+        cafeRef.current.setNight(curT);
+        hidePoisInScene(map);
+        critters = createCritterLayer(map, { still: reduceMotion(), suppress: () => !!cafeRef.current?.active() });
+        map.addLayer(critters, before);
         critters.setNight(curT);
         (window as unknown as { __critters?: CritterLayer }).__critters = critters; // aide aux tests
+        (window as unknown as { __cafe?: CafeSceneLayer; __cafeLL?: typeof CAFE }).__cafe = cafeRef.current;
+        (window as unknown as { __cafeLL?: typeof CAFE }).__cafeLL = CAFE;
       }
       // Repères publics : ronds sombres à cœur clair, regroupés quand ils se serrent. Les missions restent au-dessus (DOM).
       map.addSource('places', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, cluster: true, clusterRadius: 38, clusterMaxZoom: 15 });
@@ -530,6 +567,21 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
       updateLight();
     });
     map.on('moveend', () => updateLight());
+    // Au plus près du café en maquette : les noms de la carte (rues, enseignes) ne flottent pas devant les façades,
+    // et la tige du repère s'allonge pour que sa tête passe au-dessus du store.
+    let sceneOn = false;
+    const sceneLabels = () => {
+      const on = !!cafeRef.current?.active() && map.getZoom() > 19.6;
+      if (on === sceneOn) return;
+      sceneOn = on;
+      el.current?.toggleAttribute('data-scene', on);
+      for (const l of map.getStyle().layers) {
+        if (l.type !== 'symbol' || l.id.startsWith('places')) continue;
+        map.setPaintProperty(l.id, 'text-opacity', on ? 0 : 1);
+        map.setPaintProperty(l.id, 'icon-opacity', on ? 0 : 1);
+      }
+    };
+    map.on('render', sceneLabels);
     map.on('pitchend', () => onTiltRef.current?.(map.getPitch() > 5 || Math.abs(map.getBearing()) > 2));
     map.on('rotateend', () => onTiltRef.current?.(map.getPitch() > 5 || Math.abs(map.getBearing()) > 2));
     // Pendant un trajet (globe → rue), l'ambiance suit la descente au lieu de basculer à l'arrivée.

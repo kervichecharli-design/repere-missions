@@ -328,7 +328,7 @@ export interface CritterLayer extends maplibregl.CustomLayerInterface {
 }
 
 /** Couche des créatures. three.js n'est chargé qu'à la première approche du zoom de rue. */
-export function createCritterLayer(map: maplibregl.Map, opts: { count?: number; still?: boolean } = {}): CritterLayer {
+export function createCritterLayer(map: maplibregl.Map, opts: { count?: number; still?: boolean; suppress?: () => boolean } = {}): CritterLayer {
   let T: Three | null = null;
   let loading = false;
   let renderer: THREE_NS.WebGLRenderer | null = null;
@@ -424,6 +424,7 @@ export function createCritterLayer(map: maplibregl.Map, opts: { count?: number; 
     render(_g, args) {
       const z = map.getZoom();
       if (z < CRITTER_MIN_ZOOM - 1) { last = 0; return; }
+      if (opts.suppress?.()) { last = 0; return; } // un décor animé (café de la démo) a ses propres personnages
       ensure();
       if (!T || !renderer || !scene || !camera) return;
       const fade = fadeFor(z);

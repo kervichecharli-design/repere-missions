@@ -846,3 +846,6 @@ input::-webkit-calendar-picker-indicator { filter: invert(0.75); }
 
 .up__go { grid-area: go; color: var(--ink-3); }
 :root[data-ui='day'] .up__next { background: linear-gradient(100deg, rgba(186, 160, 240, .2), rgba(255, 196, 176, .12) 70%, transparent); }
+
+/* Coin de rue en maquette : la tête du repère passe au-dessus du store, la pointe reste au seuil. */
+[data-scene] .pin { --stem: 92px; }
