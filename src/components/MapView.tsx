@@ -4,6 +4,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { createCritterLayer, type CritterLayer } from '../lib/critters';
 import { CAFE, createCafeSceneLayer, type CafeSceneLayer } from '../lib/cafeScene';
+import { createTownLayer, type TownLayer } from '../lib/townModel';
 import { buildStyle, FIRST_LABEL_LAYER, mixPalette, type Palette } from '../lib/mapStyle';
 import { lightNow, MERC_MAX_LAT, onLightChange, shadeImage, sunAltitude, themeMode } from '../lib/sun';
 import { MAP_STYLE_URL } from '../lib/config';
@@ -434,6 +435,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         applyPalette(map, mixPalette(t));
         critters?.setNight(t);
         cafeRef.current?.setNight(t);
+        townRef?.setNight(t);
       }
       const now = lightNow().getTime();
       const src = map.getSource('night') as maplibregl.ImageSource | undefined;
@@ -445,10 +447,17 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
       setUiTheme(c.lng, c.lat);
     };
     let critters: CritterLayer | null = null;
+    let townRef: TownLayer | null = null;
     map.on('load', () => {
       // Petits bouts : créatures qui marchent dans les rues au zoom de rue (masquées par les bâtiments).
       if (map.getLayer('building-roof')) {
         const before = map.getLayer('boundary-country') ? 'boundary-country' : undefined;
+        // Maquette automatique de la ville (Tours) au zoom de rue : vraies emprises, façades interprétées.
+        const town: TownLayer = createTownLayer(map);
+        map.addLayer(town, before);
+        town.setNight(curT);
+        townRef = town;
+        (window as unknown as { __town?: TownLayer }).__town = town;
         // Coin de rue en maquette (café de la démo) : décor Blender + deux personnages, chargé à l'approche.
         cafeRef.current = createCafeSceneLayer(map, { still: reduceMotion(), base: import.meta.env.BASE_URL });
         map.addLayer(cafeRef.current, before);

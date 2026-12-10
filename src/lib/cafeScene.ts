@@ -18,7 +18,7 @@ const DOOR_OFFSET_M = { e: 1.48, n: -1.42 };
 const mPerDegLat = 111320;
 const mPerDegLng = mPerDegLat * Math.cos((P_OSM.lat * Math.PI) / 180);
 /** Origine du décor (point de l'emprise OSM au droit de la porte). */
-const SCENE_ORIGIN = { lng: P_OSM.lng + DOOR_OFFSET_M.e / mPerDegLng, lat: P_OSM.lat + DOOR_OFFSET_M.n / mPerDegLat };
+export const SCENE_ORIGIN = { lng: P_OSM.lng + DOOR_OFFSET_M.e / mPerDegLng, lat: P_OSM.lat + DOOR_OFFSET_M.n / mPerDegLat };
 /** Murs du décor avancés de 0,45 m devant l'emprise (les bâtiments génériques de 5 m restent derrière). */
 const WALLOFF = 0.45;
 const SHIFT = WALLOFF - 0.06;
