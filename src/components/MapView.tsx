@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { createCritterLayer, type CritterLayer } from '../lib/critters';
 import { buildStyle, FIRST_LABEL_LAYER, mixPalette, type Palette } from '../lib/mapStyle';
 import { lightNow, MERC_MAX_LAT, onLightChange, shadeImage, sunAltitude, themeMode } from '../lib/sun';
 import { MAP_STYLE_URL } from '../lib/config';
@@ -169,7 +170,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
     fly(m, bottomPx, topPx, arrived, aborted) {
       const map = mapRef.current;
       if (!map) return;
-      const zoom = m.place.precision === 'commune' ? 13 : 16.5;
+      const zoom = m.place.precision === 'commune' ? 13 : 18.9; // zoom de rue : façades et petits bouts visibles
       const offset: [number, number] = [0, (topPx - bottomPx) / 2];
       const pitch = tiltPref() && zoom >= 15 ? TILT : 0;
       if (reduceMotion()) {
@@ -356,7 +357,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         ? { center: saved.c, zoom: saved.z, pitch: saved.p ?? 0, bearing: saved.b ?? 0 }
         : { bounds: homeView(hc), fitBoundsOptions: { padding: homePadding() } }),
       minZoom: 0,
-      maxZoom: 19,
+      maxZoom: 21,
       attributionControl: false,
       dragRotate: true,      // rotation à deux doigts ; « À plat » remet le nord en haut
       pitchWithRotate: false,
@@ -403,6 +404,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
       if (force || t !== curT) {
         curT = t;
         applyPalette(map, mixPalette(t));
+        critters?.setNight(t);
       }
       const now = lightNow().getTime();
       const src = map.getSource('night') as maplibregl.ImageSource | undefined;
@@ -413,7 +415,15 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
       el.current?.setAttribute('data-night', String(curT));
       setUiTheme(c.lng, c.lat);
     };
+    let critters: CritterLayer | null = null;
     map.on('load', () => {
+      // Petits bouts : créatures qui marchent dans les rues au zoom de rue (masquées par les bâtiments).
+      if (map.getLayer('building-roof')) {
+        critters = createCritterLayer(map, { still: reduceMotion() });
+        map.addLayer(critters, map.getLayer('boundary-country') ? 'boundary-country' : undefined);
+        critters.setNight(curT);
+        (window as unknown as { __critters?: CritterLayer }).__critters = critters; // aide aux tests
+      }
       // Repères publics : ronds sombres à cœur clair, regroupés quand ils se serrent. Les missions restent au-dessus (DOM).
       map.addSource('places', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, cluster: true, clusterRadius: 38, clusterMaxZoom: 15 });
       map.addLayer({ id: 'places-cluster', type: 'circle', source: 'places', filter: ['has', 'point_count'],

@@ -35,7 +35,7 @@ export function demoMission(): Mission {
   return {
     id: DEMO_ID, schemaVersion: 1, title: 'Un verre avec Clara',
     place: { label: 'Place Plumereau 37000 Tours', name: 'Place Plumereau', city: 'Tours', postcode: '37000', citycode: '37261',
-      lng: 0.683596, lat: 47.395353, precision: 'adresse', source: 'demo' },
+      lng: 0.68172, lat: 47.39443, precision: 'adresse', source: 'demo' }, // centre de la place piétonne (tuiles OSM), vérifié le 10/12
     date, time: '18:00', timeZone: tz, startsAt: wallTimeToIso(date, '18:00', tz),
     category: 'sortie', icon: 'glass', note: 'Je connais une terrasse qui va te plaire.',
     status: 'active', visibility: 'private', createdAt: now, updatedAt: now,

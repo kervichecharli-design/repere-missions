@@ -137,8 +137,12 @@ const FONT = ['Noto Sans Regular'];
 const FONT_ITALIC = ['Noto Sans Italic'];
 const NAME: ExpressionSpecification = ['coalesce', ['get', 'name:fr'], ['get', 'name:latin'], ['get', 'name']];
 
-const z = (...stops: number[]): ExpressionSpecification =>
-  ['interpolate', ['exponential', 1.6], ['zoom'], ...stops] as unknown as ExpressionSpecification;
+/** Épaisseurs : au-delà du dernier palier, on continue à l'échelle réelle (× 2 par niveau) jusqu'au zoom 21 (vue de rue). */
+const z = (...stops: number[]): ExpressionSpecification => {
+  const lastZ = stops[stops.length - 2], lastV = stops[stops.length - 1];
+  const ext = lastZ < 21 ? [21, lastV * 2 ** (21 - lastZ) * 0.9] : [];
+  return ['interpolate', ['exponential', 1.6], ['zoom'], ...stops, ...ext] as unknown as ExpressionSpecification;
+};
 const lin = (...stops: (number | string)[]): ExpressionSpecification =>
   ['interpolate', ['linear'], ['zoom'], ...stops] as unknown as ExpressionSpecification;
 const cls = (...c: string[]): ExpressionSpecification => ['match', ['get', 'class'], c, true, false];
