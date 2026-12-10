@@ -227,8 +227,8 @@ export function createTownLayer(map: maplibregl.Map): TownLayer {
 // ---------------- Matériaux et textures dessinées ----------------
 // ordre = MAT dans townWorker.ts : upper, shutters, timber, ground, shop, slope, top, awning, plain
 // … puis marked, asphalt, cobbles, paving, water, lamp, glow
-const EMI_DAY = [0, 0, 0, 0.05, 0.35, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-const EMI_NIGHT = [1.1, 1.1, 1.1, 1.0, 1.6, 0.9, 0, 0, 0, 0, 0, 0, 0, 0, 2.2, 0];
+const EMI_DAY = [0, 0, 0, 0.05, 0.35, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const EMI_NIGHT = [1.1, 1.1, 1.1, 1.0, 1.6, 0.9, 0, 0, 0, 0, 0, 0, 0, 0, 2.2, 0, 0, 0];
 const GLOW = 15;
 
 type Ctx = CanvasRenderingContext2D;
@@ -430,6 +430,21 @@ function makeMaterials(t: Three): (THREE_NS.MeshLambertMaterial | THREE_NS.MeshB
     gr.addColorStop(0, 'rgba(255,200,130,0.75)'); gr.addColorStop(0.45, 'rgba(255,180,100,0.25)'); gr.addColorStop(1, 'rgba(255,170,90,0)');
     g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
   });
+  // Sol des cours (gravier et dalles claires, 128 px = 4 m) et pelouses (128 px = 5 m).
+  const lotTex = canvas(128, 128, (g, w, h) => {
+    const r = prng(61);
+    g.fillStyle = '#d9d1c2'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2600; i++) { const v = 185 + Math.floor(r() * 50); g.fillStyle = `rgba(${v},${v - 6},${v - 16},0.55)`; g.fillRect(r() * w, r() * h, 1.6, 1.6); }
+    g.fillStyle = 'rgba(120,105,85,0.10)'; for (let y = 0; y < h; y += 32) g.fillRect(0, y, w, 1);
+  });
+  const grassTex = canvas(128, 128, (g, w, h) => {
+    const r = prng(71);
+    g.fillStyle = '#9dbb7c'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 3000; i++) { const v = r(); g.fillStyle = v < 0.5 ? 'rgba(120,160,90,0.5)' : 'rgba(190,210,150,0.45)'; g.fillRect(r() * w, r() * h, 1.5, 2.5); }
+  });
+  // créés en premier (identifiants plus petits) : three dessine d'abord ces matériaux à profondeur égale d'ordre
+  const lotMat = new t.MeshLambertMaterial({ map: tex(lotTex), vertexColors: true, depthWrite: false });
+  const grassMat = new t.MeshLambertMaterial({ map: tex(grassTex), vertexColors: true });
   const L = (map: HTMLCanvasElement | null, emi: HTMLCanvasElement | null, extra: Partial<THREE_NS.MeshLambertMaterialParameters> = {}) =>
     new t.MeshLambertMaterial({ map: map ? tex(map) : null, emissive: emi ? 0xffffff : 0x000000, emissiveMap: emi ? tex(emi) : null, vertexColors: true, ...extra });
   return [
@@ -449,5 +464,7 @@ function makeMaterials(t: Three): (THREE_NS.MeshLambertMaterial | THREE_NS.MeshB
     L(water, null),
     new t.MeshLambertMaterial({ color: 0x4a4e55, emissive: 0xffc27a, emissiveIntensity: 0 }),
     new t.MeshBasicMaterial({ map: tex(glow, false), transparent: true, depthWrite: false, blending: t.AdditiveBlending, opacity: 0 }),
+    lotMat,
+    grassMat,
   ];
 }

@@ -19,8 +19,8 @@ export const CELLS = 4; // cellules par côté de tuile
 
 /** Matériaux (index des groupes de géométrie, même ordre que dans townModel.ts). */
 export const MAT = { upper: 0, shutters: 1, timber: 2, ground: 3, shop: 4, slope: 5, top: 6, awning: 7, plain: 8,
-  marked: 9, asphalt: 10, cobbles: 11, paving: 12, water: 13, lamp: 14, glow: 15 } as const;
-const NMAT = 16;
+  marked: 9, asphalt: 10, cobbles: 11, paving: 12, water: 13, lamp: 14, glow: 15, lot: 16, grass: 17 } as const;
+const NMAT = 18;
 
 const BAY = 2.6;       // largeur d'une travée (m)
 const STOREY = 3.0;    // hauteur d'étage (m)
@@ -416,7 +416,7 @@ function readStreets(vt: VectorTile, toL: (x: number, y: number) => Pt, blds: Bl
     }
     if (f.type !== 2 || brunnel === 'tunnel' || Number(pr.level ?? 0) < 0) continue;
     const rc = roadClass({ cls, sub });
-    if (!(rc in ROAD_W) && !(cls === 'transit' && sub === 'tram')) continue;
+    if (!(rc in ROAD_W) && !(cls === 'transit' && sub === 'tram') && cls !== 'rail') continue;
     for (const raw of f.loadGeometry()) {
       for (const part of clipLine(raw)) {
         for (const p of part) { const k = keyOf(Math.round(p.x), Math.round(p.y)); count.set(k, (count.get(k) ?? 0) + 1); }
@@ -590,6 +590,13 @@ function lamp(x: number, z: number) {
 function streets(S: Streets, old: Req['old']) {
   const jlist = [...S.junctions].map(([k, rad]) => { const [x, z] = k.split(',').map(Number); return { x, z, rad }; });
   const isOld = (p: Pt) => Math.hypot(p[0] - old.x, p[1] - old.z) < old.r * 1.6;
+  // 0) Sol de la cellule (cours, arrière-cours, terrains) : dessiné en premier, sans écrire la profondeur,
+  //    pour que l'eau en contrebas et tout le reste passent devant.
+  if (CELL) {
+    const c = CELL, k = 4;
+    quad(MAT.lot, [c.x0, 0, c.z1], [c.x1, 0, c.z1], [c.x1, 0, c.z0], [c.x0, 0, c.z0], [[c.x0 / k, c.z1 / k], [c.x1 / k, c.z1 / k], [c.x1 / k, c.z0 / k], [c.x0 / k, c.z0 / k]], C_ASPH);
+  }
+  for (const a of S.areas) if (a.kind === 'green' || a.kind === 'wood') capCell(MAT.grass, a.outer, a.holes, 0.006, a.kind === 'wood' ? [0.82, 0.9, 0.8] : C_ASPH, 5);
   // 1) Surfaces : places piétonnes, quais de tram, eau, ponts
   for (const a of S.areas) {
     if (a.kind === 'pedestrian') {
@@ -626,6 +633,11 @@ function streets(S: Streets, old: Req['old']) {
     const rc = roadClass(l);
     const cum = cumLen(l.pts), L = cum[cum.length - 1];
     if (L < 0.5) continue;
+    if (l.cls === 'rail') {
+      ribbon(MAT.paving, l.pts, -1.5, 1.5, 0.03, rgb(0x9c948a), 'world', 3);
+      for (const o of [-0.72, 0.72]) ribbon(MAT.plain, l.pts, o - 0.04, o + 0.04, 0.06, C_RAIL, 'world', 1);
+      continue;
+    }
     if (l.cls === 'transit' && l.sub === 'tram') {
       ribbon(MAT.asphalt, l.pts, -1.6, 1.6, 0.035, rgb(0xb8bcbf), 'world', 4);
       for (const o of [-0.72, 0.72]) ribbon(MAT.plain, l.pts, o - 0.04, o + 0.04, 0.05, C_RAIL, 'world', 1);
