@@ -6,3 +6,4 @@ playwright-report
 *.local
 *.blend1
 tsconfig.tsbuildinfo
+__pycache__/
