@@ -37,7 +37,7 @@ interface Line { pts: Pt[]; cls: string; sub: string; surface: string; bridge: b
 interface Area { outer: Pt[]; outerCut: boolean[]; holes: Pt[][]; holesCut: boolean[][]; kind: string }
 interface Streets { lines: Line[]; junctions: Map<string, number>; areas: Area[]; blds: Bld[]; grid: Map<string, Bld[]>; toL: (x: number, y: number) => Pt }
 interface Tile { cells: Map<string, Bld[]>; streets: Streets }
-interface Req { type: 'cell'; key: string; url: string; z: number; x: number; y: number; ci: number; cj: number; X0: number; Y0: number; s: number; skip: { x: number; z: number; r: number }[]; old: { x: number; z: number; r: number } }
+interface Req { type: 'cell'; key: string; url: string; z: number; x: number; y: number; ci: number; cj: number; X0: number; Y0: number; s: number; skip: { x: number; z: number; r: number; maxArea?: number }[]; old: { x: number; z: number; r: number } }
 
 const tiles = new Map<string, Promise<Tile>>();
 
@@ -154,7 +154,7 @@ async function loadTile(r: Req): Promise<Tile> {
         holes.push(hr); holesCut.push(hc);
       }
       let cx = 0, cz = 0; for (const p of outer) { cx += p[0]; cz += p[1]; } cx /= outer.length; cz /= outer.length;
-      if (r.skip.some((s) => Math.hypot(cx - s.x, cz - s.z) < s.r && area < 700)) continue; // lieux faits main
+      if (r.skip.some((s) => Math.hypot(cx - s.x, cz - s.z) < s.r && area < (s.maxArea ?? 700))) continue; // lieux faits main
       blds.push({ outer, outerCut, holes, holesCut, h, unknown: h === 5, area, cx, cz, seed: hash(Math.round(cx * 10), Math.round(cz * 10)), shops: [] });
     }
   }

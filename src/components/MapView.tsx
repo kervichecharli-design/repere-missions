@@ -4,6 +4,12 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { createCritterLayer, type CritterLayer } from '../lib/critters';
 import { CAFE, createCafeSceneLayer, type CafeSceneLayer } from '../lib/cafeScene';
+import { createLandmarkLayer, type LandmarkLayer } from '../lib/landmarkScene';
+import { SAINT_GATIEN } from '../lib/landmarks';
+import { demoCathedrale } from '../lib/demo';
+
+/** Monument fait main actif (mode démo ?demo=cathedrale uniquement ; sans lui, rendu publié inchangé). */
+const LANDMARK = demoCathedrale ? SAINT_GATIEN : null;
 import { createTownLayer, type TownLayer } from '../lib/townModel';
 import { buildStyle, FIRST_LABEL_LAYER, mixPalette, type Palette } from '../lib/mapStyle';
 import { lightNow, MERC_MAX_LAT, onLightChange, shadeImage, sunAltitude, themeMode } from '../lib/sun';
@@ -98,15 +104,18 @@ function themeAt(lng: number, lat: number, zoom: number) {
 }
 
 /** Mission posée au café de la démo (à quelques mètres de son seuil) : elle profite du décor 3D. */
-function atCafe(m: Mission) {
-  const dx = (m.place.lng - CAFE.lng) * 75400, dy = (m.place.lat - CAFE.lat) * 111320;
-  return m.place.precision !== 'commune' && Math.hypot(dx, dy) < 12;
+function near(m: Mission, p: { lng: number; lat: number }, r = 12) {
+  const dx = (m.place.lng - p.lng) * 111320 * Math.cos((p.lat * Math.PI) / 180), dy = (m.place.lat - p.lat) * 111320;
+  return m.place.precision !== 'commune' && Math.hypot(dx, dy) < r;
 }
+function atCafe(m: Mission) { return near(m, CAFE); }
+/** Mission posée au pied du monument (mode démo) : cadrage dédié. */
+function atLandmark(m: Mission) { return !!LANDMARK && near(m, LANDMARK.anchor); }
 /** Dans l'emprise du décor, les noms d'enseignes de la carte flotteraient devant les façades : on les retire. */
-function hidePoisInScene(map: maplibregl.Map) {
-  const r = 26 / 111320, rx = 26 / 75400;
+function hidePoisInScene(map: maplibregl.Map, c: { lng: number; lat: number } = CAFE, m = 26) {
+  const r = m / 111320, rx = m / (111320 * Math.cos((c.lat * Math.PI) / 180));
   const poly: GeoJSON.Polygon = { type: 'Polygon', coordinates: [[
-    [CAFE.lng - rx, CAFE.lat - r], [CAFE.lng + rx, CAFE.lat - r], [CAFE.lng + rx, CAFE.lat + r], [CAFE.lng - rx, CAFE.lat + r], [CAFE.lng - rx, CAFE.lat - r]]] };
+    [c.lng - rx, c.lat - r], [c.lng + rx, c.lat - r], [c.lng + rx, c.lat + r], [c.lng - rx, c.lat + r], [c.lng - rx, c.lat - r]]] };
   for (const id of ['poi-label', 'poi-dot']) {
     if (!map.getLayer(id)) continue;
     const f = map.getFilter(id);
@@ -152,6 +161,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const cafeRef = useRef<CafeSceneLayer | null>(null);
+  const lmRef = useRef<LandmarkLayer | null>(null);
   const markers = useRef(new Map<string, maplibregl.Marker>());
   const insetRef = useRef(bottomInset);
   insetRef.current = bottomInset;
@@ -180,7 +190,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
       // Le repère doit se trouver au milieu de la zone visible au-dessus de la fiche.
       const visibleTop = topPx ?? safeTop() + 64;
       // Décor du café : le seuil juste au-dessus de la fiche (la façade remplit la zone visible).
-      const targetY = atCafe(m) && cafeRef.current ? Math.max(visibleTop + (h - bottomPx - visibleTop) / 2, h - bottomPx - 120) : visibleTop + (h - bottomPx - visibleTop) / 2;
+      const targetY = (atCafe(m) && cafeRef.current) || (atLandmark(m) && lmRef.current) ? Math.max(visibleTop + (h - bottomPx - visibleTop) / 2, h - bottomPx - 120) : visibleTop + (h - bottomPx - visibleTop) / 2;
       map.easeTo({
         center: [m.place.lng, m.place.lat],
         zoom: Math.max(map.getZoom(), m.place.precision === 'commune' ? 13 : 16),
@@ -192,14 +202,15 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
       const map = mapRef.current;
       if (!map) return;
       // Le café de la démo a un décor 3D : cadrage dédié (au-dessus du trottoir, angle bas) et préchargement.
-      const scene = atCafe(m) ? cafeRef.current : null;
+      const scene = atCafe(m) ? cafeRef.current : atLandmark(m) ? lmRef.current : null;
+      const sv = atLandmark(m) && LANDMARK ? LANDMARK.view : CAFE.view;
       if (scene) void scene.prefetch().catch(() => {});
-      const zoom = scene ? CAFE.view.zoom : m.place.precision === 'commune' ? 13 : 18.9; // zoom de rue : façades et petits bouts visibles
+      const zoom = scene ? sv.zoom : m.place.precision === 'commune' ? 13 : 18.9; // zoom de rue : façades et petits bouts visibles
       const hh = map.getContainer().clientHeight;
       // Décor : le seuil se pose juste au-dessus de la fiche, la façade occupe la zone visible.
       const offset: [number, number] = [0, scene ? Math.max((topPx - bottomPx) / 2, hh - bottomPx - 120 - hh / 2) : (topPx - bottomPx) / 2];
-      const pitch = scene ? CAFE.view.pitch : tiltPref() && zoom >= 15 ? TILT : 0;
-      const bearing = scene ? CAFE.view.bearing : map.getBearing();
+      const pitch = scene ? sv.pitch : tiltPref() && zoom >= 15 ? TILT : 0;
+      const bearing = scene ? sv.bearing : map.getBearing();
       if (reduceMotion()) {
         map.jumpTo({ center: [m.place.lng, m.place.lat], zoom, pitch, bearing });
         map.panBy([-offset[0], -offset[1]], { duration: 0 });
@@ -435,6 +446,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         applyPalette(map, mixPalette(t));
         critters?.setNight(t);
         cafeRef.current?.setNight(t);
+        lmRef.current?.setNight(t);
         townRef?.setNight(t);
       }
       const now = lightNow().getTime();
@@ -453,7 +465,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
       if (map.getLayer('building-roof')) {
         const before = map.getLayer('boundary-country') ? 'boundary-country' : undefined;
         // Maquette automatique de la ville (Tours) au zoom de rue : vraies emprises, façades interprétées.
-        const town: TownLayer = createTownLayer(map);
+        const town: TownLayer = createTownLayer(map, LANDMARK ? [LANDMARK.townSkip] : []);
         map.addLayer(town, before);
         town.setNight(curT);
         townRef = town;
@@ -463,7 +475,15 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         map.addLayer(cafeRef.current, before);
         cafeRef.current.setNight(curT);
         hidePoisInScene(map);
-        critters = createCritterLayer(map, { still: reduceMotion(), suppress: () => !!cafeRef.current?.active() });
+        if (LANDMARK) {
+          // Monument fait main (démo) : modèle + deux petits bouts sur un trajet piéton vérifié, chargés à l'approche.
+          lmRef.current = createLandmarkLayer(map, LANDMARK, { still: reduceMotion(), base: import.meta.env.BASE_URL });
+          map.addLayer(lmRef.current, before);
+          lmRef.current.setNight(curT);
+          hidePoisInScene(map, LANDMARK.origin, LANDMARK.labelRadiusM);
+          (window as unknown as { __landmark?: LandmarkLayer }).__landmark = lmRef.current;
+        }
+        critters = createCritterLayer(map, { still: reduceMotion(), suppress: () => !!cafeRef.current?.active() || !!lmRef.current?.active() });
         map.addLayer(critters, before);
         critters.setNight(curT);
         (window as unknown as { __critters?: CritterLayer }).__critters = critters; // aide aux tests
@@ -580,7 +600,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
     // et la tige du repère s'allonge pour que sa tête passe au-dessus du store.
     let sceneOn = false;
     const sceneLabels = () => {
-      const on = !!cafeRef.current?.active() && map.getZoom() > 19.6;
+      const on = (!!cafeRef.current?.active() && map.getZoom() > 19.6) || (!!lmRef.current?.active() && map.getZoom() > 18);
       if (on === sceneOn) return;
       sceneOn = on;
       el.current?.toggleAttribute('data-scene', on);

@@ -39,7 +39,7 @@ interface Cell { key: string; mesh: THREE_NS.Mesh | null; cx: number; cz: number
 
 const inBox = (lng: number, lat: number) => lng > TOWN_BBOX.w && lng < TOWN_BBOX.e && lat > TOWN_BBOX.s && lat < TOWN_BBOX.n;
 
-export function createTownLayer(map: maplibregl.Map): TownLayer {
+export function createTownLayer(map: maplibregl.Map, extraSkip: { lng: number; lat: number; r: number; maxArea?: number }[] = []): TownLayer {
   let T: Three | null = null;
   let gl: WebGLRenderingContext | WebGL2RenderingContext | null = null;
   let renderer: THREE_NS.WebGLRenderer | null = null;
@@ -61,6 +61,7 @@ export function createTownLayer(map: maplibregl.Map): TownLayer {
   const s = origin.meterInMercatorCoordinateUnits();
   const local = (lng: number, lat: number) => { const m = maplibregl.MercatorCoordinate.fromLngLat([lng, lat]); return { x: (m.x - origin.x) / s, z: (m.y - origin.y) / s }; };
   const cafe = local(SCENE_ORIGIN.lng, SCENE_ORIGIN.lat);
+  const extra = extraSkip.map((k) => ({ ...local(k.lng, k.lat), r: k.r, maxArea: k.maxArea }));
   const old = { ...local(OLD_TOWN.lng, OLD_TOWN.lat), r: OLD_TOWN.r };
   const sent = new Map<string, number>();
 
@@ -135,7 +136,7 @@ export function createTownLayer(map: maplibregl.Map): TownLayer {
       const tx = Math.floor(w.i / CELLS), ty = Math.floor(w.j / CELLS);
       cells.set(w.key, { key: w.key, mesh: null, cx: w.cx, cz: w.cz, state: 'pending', count: 0 });
       sent.set(w.key, performance.now());
-      worker.postMessage({ type: 'cell', key: w.key, url: tileUrl, z: TZ, x: tx, y: ty, ci: w.i - tx * CELLS, cj: w.j - ty * CELLS, X0: origin.x, Y0: origin.y, s, skip: [{ x: cafe.x, z: cafe.z, r: 16 }], old });
+      worker.postMessage({ type: 'cell', key: w.key, url: tileUrl, z: TZ, x: tx, y: ty, ci: w.i - tx * CELLS, cj: w.j - ty * CELLS, X0: origin.x, Y0: origin.y, s, skip: [{ x: cafe.x, z: cafe.z, r: 16 }, ...extra], old });
       inflight++;
     }
     const c0 = local(ctr.lng, ctr.lat);
