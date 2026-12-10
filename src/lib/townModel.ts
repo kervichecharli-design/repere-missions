@@ -47,7 +47,7 @@ export function createTownLayer(map: maplibregl.Map): TownLayer {
   let camera: THREE_NS.Camera | null = null;
   let sun: THREE_NS.DirectionalLight | null = null;
   let hemi: THREE_NS.HemisphereLight | null = null;
-  let mats: THREE_NS.MeshLambertMaterial[] = [];
+  let mats: (THREE_NS.MeshLambertMaterial | THREE_NS.MeshBasicMaterial)[] = [];
   let worker: Worker | null = null;
   let loading: Promise<void> | null = null;
   let tileUrl: string | null = null;
@@ -162,15 +162,18 @@ export function createTownLayer(map: maplibregl.Map): TownLayer {
     hemi.intensity = 0.6 + 1.0 * day;
     hemi.color.setHex(night > 0.5 ? 0x8495c4 : 0xf4f1ff);
     // fenêtres éclairées : quelques-unes le jour (vitrines), beaucoup la nuit
-    mats.forEach((m, i) => { m.emissiveIntensity = (EMI_DAY[i] ?? 0) * day + (EMI_NIGHT[i] ?? 0) * night; });
+    mats.forEach((m, i) => { if ('emissiveIntensity' in m) m.emissiveIntensity = (EMI_DAY[i] ?? 0) * day + (EMI_NIGHT[i] ?? 0) * night; });
+    glowK = Math.max(0, night - 0.15) / 0.85;
   }
 
+  let glowK = 0;
   function setOpacity(k: number) {
-    for (const m of mats) {
+    mats.forEach((m, i) => {
+      if (i === GLOW) { m.opacity = k * glowK * 0.85; m.visible = glowK > 0.01; return; }
       const tr = k < 0.999;
       if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; }
       m.opacity = k;
-    }
+    });
   }
 
   const layer: TownLayer = {
@@ -197,9 +200,9 @@ export function createTownLayer(map: maplibregl.Map): TownLayer {
       isActive = true;
       if (!shownAt) shownAt = now;
       const k = Math.min(1, (now - shownAt) / FADE_MS);
+      updateSun();
       setOpacity(k);
       if (k < 1) map.triggerRepaint();
-      updateSun();
       const l = new T.Matrix4().makeTranslation(origin.x, origin.y, 0)
         .scale(new T.Vector3(s, -s, s))
         .multiply(new T.Matrix4().makeRotationX(Math.PI / 2));
@@ -223,8 +226,10 @@ export function createTownLayer(map: maplibregl.Map): TownLayer {
 
 // ---------------- Matériaux et textures dessinées ----------------
 // ordre = MAT dans townWorker.ts : upper, shutters, timber, ground, shop, slope, top, awning, plain
-const EMI_DAY = [0, 0, 0, 0.05, 0.35, 0, 0, 0, 0];
-const EMI_NIGHT = [1.1, 1.1, 1.1, 1.0, 1.6, 0.9, 0, 0, 0];
+// … puis marked, asphalt, cobbles, paving, water, lamp, glow
+const EMI_DAY = [0, 0, 0, 0.05, 0.35, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const EMI_NIGHT = [1.1, 1.1, 1.1, 1.0, 1.6, 0.9, 0, 0, 0, 0, 0, 0, 0, 0, 2.2, 0];
+const GLOW = 15;
 
 type Ctx = CanvasRenderingContext2D;
 function canvas(w: number, h: number, draw: (g: Ctx, w: number, h: number) => void) {
@@ -279,7 +284,7 @@ function window_(g: Ctx, x: number, y: number, ww: number, wh: number, opts: { r
   }
 }
 
-function makeMaterials(t: Three): THREE_NS.MeshLambertMaterial[] {
+function makeMaterials(t: Three): (THREE_NS.MeshLambertMaterial | THREE_NS.MeshBasicMaterial)[] {
   const tex = (cv: HTMLCanvasElement, repeat = true) => {
     const x = new t.CanvasTexture(cv);
     x.colorSpace = t.SRGBColorSpace;
@@ -390,6 +395,41 @@ function makeMaterials(t: Three): THREE_NS.MeshLambertMaterial[] {
     }
   });
   const stripes = canvas(64, 4, (g) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, 32, 4); g.fillStyle = '#d9d2c6'; g.fillRect(32, 0, 32, 4); });
+  // Chaussée : enrobé gris doux ; version « marquée » avec axe en tirets (u en travers, v = 6 m par motif).
+  const asphalt = (marked: boolean) => canvas(128, 128, (g, w, h) => {
+    const r = prng(marked ? 21 : 22);
+    g.fillStyle = '#8b8e93'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2200; i++) { const v = 120 + Math.floor(r() * 40); g.fillStyle = `rgba(${v},${v + 2},${v + 6},0.5)`; g.fillRect(r() * w, r() * h, 1.5, 1.5); }
+    if (marked) { g.fillStyle = '#f1efe9'; g.fillRect(w / 2 - 1.5, 0, 3, h / 2); g.fillStyle = 'rgba(241,239,233,0.85)'; g.fillRect(3, 0, 2, h); g.fillRect(w - 5, 0, 2, h); }
+  });
+  // Pavés du Vieux-Tours (128 px = 2 m) et dalles de trottoir (128 px = 3 m).
+  const cobbles = canvas(128, 128, (g, w, h) => {
+    const r = prng(31);
+    g.fillStyle = '#8f857a'; g.fillRect(0, 0, w, h);
+    for (let y = 0, k = 0; y < h; y += 8, k++) for (let x = (k % 2) * 5; x < w + 10; x += 10) {
+      const v = 170 + Math.floor(r() * 34); g.fillStyle = `rgb(${v},${v - 8},${v - 20})`;
+      g.beginPath(); g.roundRect(x - 4, y + 1, 9, 6.5, 2.5); g.fill();
+    }
+  });
+  const paving = canvas(128, 128, (g, w, h) => {
+    const r = prng(41);
+    g.fillStyle = '#e6dfd2'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1500; i++) { const v = 205 + Math.floor(r() * 35); g.fillStyle = `rgba(${v},${v - 4},${v - 12},0.6)`; g.fillRect(r() * w, r() * h, 1.5, 1.5); }
+    g.fillStyle = 'rgba(120,105,85,0.22)';
+    for (let y = 0; y < h; y += 32) g.fillRect(0, y, w, 1.5);
+    for (let y = 0, k = 0; y < h; y += 32, k++) for (let x = (k % 2) * 21; x < w; x += 43) g.fillRect(x, y, 1.5, 32);
+  });
+  // Loire : eau vert-de-gris avec reflets (128 px = 24 m).
+  const water = canvas(256, 256, (g, w, h) => {
+    const r = prng(51);
+    g.fillStyle = '#6e98a3'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '235,245,245' : '60,95,110'},${0.08 + r() * 0.12})`; g.fillRect(r() * w, r() * h, 6 + r() * 18, 1.5); }
+  });
+  const glow = canvas(64, 64, (g) => {
+    const gr = g.createRadialGradient(32, 32, 1, 32, 32, 31);
+    gr.addColorStop(0, 'rgba(255,200,130,0.75)'); gr.addColorStop(0.45, 'rgba(255,180,100,0.25)'); gr.addColorStop(1, 'rgba(255,170,90,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  });
   const L = (map: HTMLCanvasElement | null, emi: HTMLCanvasElement | null, extra: Partial<THREE_NS.MeshLambertMaterialParameters> = {}) =>
     new t.MeshLambertMaterial({ map: map ? tex(map) : null, emissive: emi ? 0xffffff : 0x000000, emissiveMap: emi ? tex(emi) : null, vertexColors: true, ...extra });
   return [
@@ -402,5 +442,12 @@ function makeMaterials(t: Three): THREE_NS.MeshLambertMaterial[] {
     L(top, null),
     L(stripes, null, { side: t.DoubleSide }),
     L(null, null),
+    L(asphalt(true), null),
+    L(asphalt(false), null),
+    L(cobbles, null),
+    L(paving, null),
+    L(water, null),
+    new t.MeshLambertMaterial({ color: 0x4a4e55, emissive: 0xffc27a, emissiveIntensity: 0 }),
+    new t.MeshBasicMaterial({ map: tex(glow, false), transparent: true, depthWrite: false, blending: t.AdditiveBlending, opacity: 0 }),
   ];
 }

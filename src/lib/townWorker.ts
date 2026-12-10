@@ -18,8 +18,9 @@ const EXT = 4096;
 export const CELLS = 4; // cellules par côté de tuile
 
 /** Matériaux (index des groupes de géométrie, même ordre que dans townModel.ts). */
-export const MAT = { upper: 0, shutters: 1, timber: 2, ground: 3, shop: 4, slope: 5, top: 6, awning: 7, plain: 8 } as const;
-const NMAT = 9;
+export const MAT = { upper: 0, shutters: 1, timber: 2, ground: 3, shop: 4, slope: 5, top: 6, awning: 7, plain: 8,
+  marked: 9, asphalt: 10, cobbles: 11, paving: 12, water: 13, lamp: 14, glow: 15 } as const;
+const NMAT = 16;
 
 const BAY = 2.6;       // largeur d'une travée (m)
 const STOREY = 3.0;    // hauteur d'étage (m)
@@ -32,7 +33,10 @@ interface Bld {
   outer: Pt[]; outerCut: boolean[]; holes: Pt[][]; holesCut: boolean[][];
   h: number; unknown: boolean; area: number; cx: number; cz: number; seed: number; shops: Shop[];
 }
-interface Tile { cells: Map<string, Bld[]> }
+interface Line { pts: Pt[]; cls: string; sub: string; surface: string; bridge: boolean; tunnel: boolean }
+interface Area { outer: Pt[]; outerCut: boolean[]; holes: Pt[][]; holesCut: boolean[][]; kind: string }
+interface Streets { lines: Line[]; junctions: Map<string, number>; areas: Area[]; blds: Bld[]; grid: Map<string, Bld[]>; toL: (x: number, y: number) => Pt }
+interface Tile { cells: Map<string, Bld[]>; streets: Streets }
 interface Req { type: 'cell'; key: string; url: string; z: number; x: number; y: number; ci: number; cj: number; X0: number; Y0: number; s: number; skip: { x: number; z: number; r: number }[]; old: { x: number; z: number; r: number } }
 
 const tiles = new Map<string, Promise<Tile>>();
@@ -191,7 +195,7 @@ async function loadTile(r: Req): Promise<Tile> {
     const k = `${Math.max(0, Math.min(CELLS - 1, Math.floor(tx)))},${Math.max(0, Math.min(CELLS - 1, Math.floor(ty)))}`;
     (cells.get(k) ?? cells.set(k, []).get(k)!).push(b);
   }
-  return { cells };
+  return { cells, streets: readStreets(vt, toL, blds, r) };
 }
 function reverseCut(c: boolean[]) {
   // arête i = (p_i, p_i+1) ; après inversion, l'arête (q_j, q_j+1) correspond à l'ancienne (p_{n−2−j}, p_{n−1−j})
@@ -366,6 +370,379 @@ function pack() {
   return { pos, nor, uv, col, idx, groups, box: [minX, minY, minZ, maxX, maxY, maxZ] };
 }
 
+// ======================= Rues, arbres, réverbères, Loire =======================
+/** Largeur de chaussée (m) par classe ; null = pas de chaussée dessinée. */
+const ROAD_W: Record<string, number> = { motorway: 14, trunk: 12, primary: 11, secondary: 9, tertiary: 8, minor: 6, service: 3.6, pedestrian: 5, footway: 2.2, cycleway: 2.2, path: 1.6 };
+const WALK_W: Record<string, number> = { primary: 2.6, secondary: 2.3, tertiary: 2.0, minor: 1.6 }; // trottoirs (inventés : absents des données)
+const CURB = 0.12;
+const keyOf = (x: number, y: number) => x + ',' + y;
+function roadClass(l: { cls: string; sub: string }) { return l.cls === 'path' ? l.sub : l.cls; }
+
+function clipLine(pts: { x: number; y: number }[]): { x: number; y: number }[][] {
+  const out: { x: number; y: number }[][] = []; let cur: { x: number; y: number }[] = [];
+  const ins = (p: { x: number; y: number }) => p.x >= 0 && p.x <= EXT && p.y >= 0 && p.y <= EXT;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    let a = pts[i], b = pts[i + 1];
+    // Liang–Barsky
+    let t0 = 0, t1 = 1; const dx = b.x - a.x, dy = b.y - a.y;
+    const tests: [number, number][] = [[-dx, a.x], [dx, EXT - a.x], [-dy, a.y], [dy, EXT - a.y]];
+    let ok = true;
+    for (const [p, q] of tests) {
+      if (p === 0) { if (q < 0) { ok = false; break; } continue; }
+      const t = q / p; if (p < 0) { if (t > t1) { ok = false; break; } if (t > t0) t0 = t; } else { if (t < t0) { ok = false; break; } if (t < t1) t1 = t; }
+    }
+    if (!ok) { if (cur.length > 1) out.push(cur); cur = []; continue; }
+    const A = { x: a.x + dx * t0, y: a.y + dy * t0 }, Bp = { x: a.x + dx * t1, y: a.y + dy * t1 };
+    if (!cur.length || t0 > 0) { if (cur.length > 1) out.push(cur); cur = [A]; }
+    cur.push(Bp);
+    if (t1 < 1) { out.push(cur); cur = []; }
+    void ins; a = b;
+  }
+  if (cur.length > 1) out.push(cur);
+  return out;
+}
+
+function readStreets(vt: VectorTile, toL: (x: number, y: number) => Pt, blds: Bld[], r: Req): Streets {
+  const lines: Line[] = [], areas: Area[] = [];
+  const count = new Map<string, number>();
+  const T = vt.layers.transportation;
+  for (let i = 0; T && i < T.length; i++) {
+    const f = T.feature(i), pr = f.properties;
+    const cls = String(pr.class ?? ''), sub = String(pr.subclass ?? ''), brunnel = String(pr.brunnel ?? '');
+    if (f.type === 3) {
+      const kind = cls === 'bridge' ? 'bridge' : cls === 'path' && sub === 'pedestrian' ? 'pedestrian' : cls === 'path' && sub === 'platform' ? 'platform' : '';
+      if (kind && brunnel !== 'tunnel') pushAreas(areas, f.loadGeometry(), toL, kind);
+      continue;
+    }
+    if (f.type !== 2 || brunnel === 'tunnel' || Number(pr.level ?? 0) < 0) continue;
+    const rc = roadClass({ cls, sub });
+    if (!(rc in ROAD_W) && !(cls === 'transit' && sub === 'tram')) continue;
+    for (const raw of f.loadGeometry()) {
+      for (const part of clipLine(raw)) {
+        for (const p of part) { const k = keyOf(Math.round(p.x), Math.round(p.y)); count.set(k, (count.get(k) ?? 0) + 1); }
+        lines.push({ pts: part.map((p) => toL(p.x, p.y)), cls, sub, surface: String(pr.surface ?? ''), bridge: brunnel === 'bridge', tunnel: false });
+        (lines[lines.length - 1] as Line & { raw?: { x: number; y: number }[] }).raw = part;
+      }
+    }
+  }
+  // Carrefours : sommets partagés par au moins deux tronçons de chaussée → rayon = plus large demi-chaussée + trottoir.
+  const junctions = new Map<string, number>();
+  for (const l of lines as (Line & { raw: { x: number; y: number }[] })[]) {
+    const rc = roadClass(l); if (!(rc in WALK_W) && rc !== 'service' && rc !== 'pedestrian') continue;
+    const rad = (ROAD_W[rc] ?? 4) / 2 + (WALK_W[rc] ?? 0.8) + 0.4;
+    for (const p of l.raw) { const k = keyOf(Math.round(p.x), Math.round(p.y)); if ((count.get(k) ?? 0) >= 2) junctions.set(k, Math.max(junctions.get(k) ?? 0, rad)); }
+  }
+  const W = vt.layers.water;
+  for (let i = 0; W && i < W.length; i++) {
+    const f = W.feature(i); const c = String(f.properties.class);
+    if (f.type === 3 && (c === 'river' || c === 'lake' || c === 'pond')) pushAreas(areas, f.loadGeometry(), toL, c === 'river' ? 'river' : 'pond');
+  }
+  const LC = vt.layers.landcover;
+  for (let i = 0; LC && i < LC.length; i++) {
+    const f = LC.feature(i); const sc = String(f.properties.subclass ?? f.properties.class);
+    const kind = ['wood', 'forest'].includes(sc) ? 'wood' : ['park', 'village_green', 'garden', 'grass', 'recreation_ground'].includes(sc) ? 'green' : '';
+    if (f.type === 3 && kind) pushAreas(areas, f.loadGeometry(), toL, kind);
+  }
+  const PK = vt.layers.park;
+  for (let i = 0; PK && i < PK.length; i++) { const f = PK.feature(i); if (f.type === 3 && String(f.properties.class) === 'park') pushAreas(areas, f.loadGeometry(), toL, 'green'); }
+  // grille des bâtiments (tests « dans un bâtiment » des arbres et réverbères)
+  const grid = new Map<string, Bld[]>();
+  for (const b of blds) {
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (const p of b.outer) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+    for (let gx = Math.floor(x0 / 25); gx <= Math.floor(x1 / 25); gx++) for (let gz = Math.floor(z0 / 25); gz <= Math.floor(z1 / 25); gz++) {
+      const k = gx + ',' + gz; (grid.get(k) ?? grid.set(k, []).get(k)!).push(b);
+    }
+  }
+  void r;
+  // carrefours en mètres locaux
+  const jm = new Map<string, number>();
+  for (const [k, rad] of junctions) { const [x, y] = k.split(',').map(Number); const p = toL(x, y); jm.set(p[0].toFixed(2) + ',' + p[1].toFixed(2), rad); }
+  return { lines, junctions: jm, areas, blds, grid, toL };
+}
+function pushAreas(areas: Area[], rings: { x: number; y: number }[][], toL: (x: number, y: number) => Pt, kind: string) {
+  for (const poly of classifyRings(rings as Parameters<typeof classifyRings>[0])) {
+    const o = clipRing(poly[0]); if (!o) continue;
+    let outer = o.pts.map(([x, y]) => toL(x, y)), outerCut = o.cut;
+    if (signedArea(outer) < 0) { outer = outer.reverse(); outerCut = reverseCut(outerCut); }
+    const holes: Pt[][] = [], holesCut: boolean[][] = [];
+    for (let k = 1; k < poly.length; k++) {
+      const c = clipRing(poly[k]); if (!c) continue;
+      let h = c.pts.map(([x, y]) => toL(x, y)), hc = c.cut;
+      if (signedArea(h) > 0) { h = h.reverse(); hc = reverseCut(hc); }
+      holes.push(h); holesCut.push(hc);
+    }
+    areas.push({ outer, outerCut, holes, holesCut, kind });
+  }
+}
+
+/** Filtre de cellule : seules les pièces dont le centre tombe dans la cellule sont émises (rues continues entre cellules). */
+let CELL: { x0: number; x1: number; z0: number; z1: number } | null = null;
+const inCell = (x: number, z: number) => !CELL || (x >= CELL.x0 && x < CELL.x1 && z >= CELL.z0 && z < CELL.z1);
+function insideBld(S: Streets, p: Pt, margin: number) {
+  const list = S.grid.get(Math.floor(p[0] / 25) + ',' + Math.floor(p[1] / 25)); if (!list) return false;
+  for (const b of list) {
+    if (inside(p, b.outer)) return true;
+    if (margin > 0) for (let e = 0; e < b.outer.length; e++) if (segDist(p, b.outer[e], b.outer[(e + 1) % b.outer.length]).d < margin) return true;
+  }
+  return false;
+}
+/** Quad horizontal orienté vers le haut. */
+function flat(m: number, a: V3, b: V3, c: V3, d: V3, uv: [number, number][], col: number[]) {
+  const cx = (a[0] + b[0] + c[0] + d[0]) / 4, cz = (a[2] + b[2] + c[2] + d[2]) / 4;
+  if (!inCell(cx, cz)) return;
+  const ny = (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]);
+  if (ny >= 0) quad(m, a, b, c, d, uv, col); else quad(m, a, d, c, b, [uv[0], uv[3], uv[2], uv[1]], col);
+}
+function wallQ(m: number, a: V3, b: V3, c: V3, d: V3, uv: [number, number][], col: number[]) {
+  if (!inCell((a[0] + b[0]) / 2, (a[2] + b[2]) / 2)) return;
+  quad(m, a, b, c, d, uv, col);
+}
+function tri(m: number, a: V3, b: V3, c: V3, col: number[]) {
+  const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  let nx = e1[1] * e2[2] - e1[2] * e2[1], ny = e1[2] * e2[0] - e1[0] * e2[2], nz = e1[0] * e2[1] - e1[1] * e2[0];
+  const L = Math.hypot(nx, ny, nz); if (L < 1e-12) return; nx /= L; ny /= L; nz /= L;
+  const o = B[m], base = o.p.length / 3;
+  for (const v of [a, b, c]) { o.p.push(v[0], v[1], v[2]); o.n.push(nx, ny, nz); o.u.push(0, 0); o.c.push(col[0], col[1], col[2]); }
+  o.i.push(base, base + 1, base + 2);
+}
+
+/** Décalages (miter) d'une polyligne : pour chaque sommet, normale gauche mise à l'échelle. */
+function normals(pts: Pt[]): Pt[] {
+  const n = pts.length; const out: Pt[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[i], c = pts[Math.min(n - 1, i + 1)];
+    const d1 = norm2([b[0] - a[0], b[1] - a[1]]), d2 = norm2([c[0] - b[0], c[1] - b[1]]);
+    const l1: Pt = i === 0 ? [d2[1], -d2[0]] : [d1[1], -d1[0]], l2: Pt = i === n - 1 ? l1 : [d2[1], -d2[0]];
+    let m: Pt = [l1[0] + l2[0], l1[1] + l2[1]]; const ml = Math.hypot(m[0], m[1]) || 1; m = [m[0] / ml, m[1] / ml];
+    const cos = Math.max(0.5, m[0] * l1[0] + m[1] * l1[1]);
+    out.push([m[0] / cos, m[1] / cos]);
+  }
+  return out;
+}
+function norm2(v: Pt): Pt { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; }
+function cumLen(pts: Pt[]) { const c = [0]; for (let i = 1; i < pts.length; i++) c.push(c[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return c; }
+/** Morceau de polyligne entre les abscisses s0 et s1. */
+function sub(pts: Pt[], cum: number[], s0: number, s1: number): Pt[] {
+  const at = (s: number): Pt => { let i = 1; while (i < cum.length - 1 && cum[i] < s) i++; const t = (s - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1); return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t]; };
+  const out: Pt[] = [at(s0)];
+  for (let i = 0; i < pts.length; i++) if (cum[i] > s0 && cum[i] < s1) out.push(pts[i]);
+  out.push(at(s1));
+  return out;
+}
+/** Ruban entre les décalages a < b (vers la gauche du sens de tracé), à la hauteur y. uvMode : 'world' (m/échelle) ou 'across' (u 0→1 en travers). */
+function ribbon(m: number, pts: Pt[], a: number, b: number, y: number, col: number[], uvMode: 'world' | 'across', scale: number) {
+  if (pts.length < 2) return;
+  const N = normals(pts), cum = cumLen(pts);
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const p = pts[i], q = pts[i + 1], np = N[i], nq = N[i + 1];
+    const A: V3 = [p[0] + np[0] * a, y, p[1] + np[1] * a], Bq: V3 = [q[0] + nq[0] * a, y, q[1] + nq[1] * a];
+    const C: V3 = [q[0] + nq[0] * b, y, q[1] + nq[1] * b], D: V3 = [p[0] + np[0] * b, y, p[1] + np[1] * b];
+    const uv: [number, number][] = uvMode === 'across'
+      ? [[0, cum[i] / scale], [0, cum[i + 1] / scale], [1, cum[i + 1] / scale], [1, cum[i] / scale]]
+      : [[A[0] / scale, A[2] / scale], [Bq[0] / scale, Bq[2] / scale], [C[0] / scale, C[2] / scale], [D[0] / scale, D[2] / scale]];
+    flat(m, A, Bq, C, D, uv, col);
+  }
+}
+/** Bordure : face verticale le long du décalage `off`, tournée vers `face` (+1 gauche, −1 droite). */
+function curb(pts: Pt[], off: number, face: number, y0: number, y1: number, col: number[]) {
+  const N = normals(pts);
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const p = pts[i], q = pts[i + 1];
+    const P: Pt = [p[0] + N[i][0] * off, p[1] + N[i][1] * off], Q: Pt = [q[0] + N[i + 1][0] * off, q[1] + N[i + 1][1] * off];
+    // vu depuis le côté « face », la gauche du mur doit être… on oriente par la normale calculée dans quad
+    const [l, rr] = face > 0 ? [Q, P] : [P, Q];
+    wallQ(MAT.plain, [l[0], y0, l[1]], [rr[0], y0, rr[1]], [rr[0], y1, rr[1]], [l[0], y1, l[1]], [[0, 0], [1, 0], [1, 1], [0, 1]], col);
+  }
+}
+function polyIn(p: Pt, a: Area) { if (!inside(p, a.outer)) return false; for (const h of a.holes) if (inside(p, h)) return false; return true; }
+
+const C_ASPH = [1, 1, 1], C_CURB = rgb(0xb9b4ab), C_WHITE = rgb(0xf2f0ea), C_RAIL = rgb(0x8d9298), C_QUAY = rgb(0xd9cfbd), C_TRUNK = rgb(0x6b5646), C_POLE = rgb(0x3a3e44), C_BRIDGE = rgb(0xe0d6c4);
+const LEAVES = [0x6f9a57, 0x7ea862, 0x5f8a4e, 0x88ad5f, 0x6b9460].map(rgb);
+
+function tree(x: number, z: number, s: number, seed: number) {
+  if (!inCell(x, z)) return;
+  const h = 3.2 * s, r = (1.9 + rnd(seed, 1) * 0.8) * s;
+  // tronc (prisme à 4 pans)
+  const t = 0.16 * s;
+  for (let k = 0; k < 4; k++) {
+    const a0 = (k / 4) * Math.PI * 2, a1 = ((k + 1) / 4) * Math.PI * 2;
+    const p0: Pt = [x + Math.cos(a0) * t, z + Math.sin(a0) * t], p1: Pt = [x + Math.cos(a1) * t, z + Math.sin(a1) * t];
+    quad(MAT.plain, [p1[0], 0, p1[1]], [p0[0], 0, p0[1]], [p0[0], h, p0[1]], [p1[0], h, p1[1]], [[0, 0], [1, 0], [1, 1], [0, 1]], C_TRUNK);
+  }
+  // houppier : icosaèdre aplati, teinte variée
+  const col = LEAVES[Math.floor(rnd(seed, 2) * LEAVES.length)];
+  const cy = h + r * 0.75;
+  const ph = (1 + Math.sqrt(5)) / 2;
+  const V: V3[] = [[-1, ph, 0], [1, ph, 0], [-1, -ph, 0], [1, -ph, 0], [0, -1, ph], [0, 1, ph], [0, -1, -ph], [0, 1, -ph], [ph, 0, -1], [ph, 0, 1], [-ph, 0, -1], [-ph, 0, 1]]
+    .map(([a, b, c]) => { const l = Math.hypot(a, b, c); const j = 0.88 + rnd(seed, a * 7 + b * 13 + c * 17 + 40) * 0.24; return [x + (a / l) * r * j, cy + (b / l) * r * 0.82 * j, z + (c / l) * r * j] as V3; });
+  const F = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+  for (const [a, b, c] of F) tri(MAT.plain, V[a], V[b], V[c], col);
+}
+function lamp(x: number, z: number) {
+  if (!inCell(x, z)) return;
+  box(MAT.plain, x, z, 0.06, 0.06, 0, 4.3, C_POLE);
+  box(MAT.lamp, x, z, 0.16, 0.16, 4.3, 4.7, [1, 1, 1]);
+  const g = 3.2;
+  quad(MAT.glow, [x - g, 0.16, z + g], [x + g, 0.16, z + g], [x + g, 0.16, z - g], [x - g, 0.16, z - g], [[0, 0], [1, 0], [1, 1], [0, 1]], [1, 1, 1]);
+}
+
+function streets(S: Streets, old: Req['old']) {
+  const jlist = [...S.junctions].map(([k, rad]) => { const [x, z] = k.split(',').map(Number); return { x, z, rad }; });
+  const isOld = (p: Pt) => Math.hypot(p[0] - old.x, p[1] - old.z) < old.r * 1.6;
+  // 1) Surfaces : places piétonnes, quais de tram, eau, ponts
+  for (const a of S.areas) {
+    if (a.kind === 'pedestrian') {
+      const m = isOld(a.outer[0]) ? MAT.cobbles : MAT.paving;
+      capCell(m, a.outer, a.holes, 0.02, C_ASPH, m === MAT.cobbles ? 2 : 3);
+    } else if (a.kind === 'platform') {
+      capCell(MAT.paving, a.outer, a.holes, 0.28, C_ASPH, 3);
+      ringWalls(a.outer, a.outerCut, 0, 0.28, C_CURB, false);
+    } else if (a.kind === 'river' || a.kind === 'pond') {
+      const depth = a.kind === 'river' ? 1.7 : 0.35;
+      capCell(MAT.water, a.outer, a.holes, -depth, C_ASPH, 24);
+      // quais : murs de pierre tournés vers l'eau (la matière est la terre ferme, hors du polygone)
+      ringWalls(a.outer, a.outerCut, -depth, 0, C_QUAY, true);
+      a.holes.forEach((h, k) => ringWalls(h, a.holesCut[k], -depth, 0, C_QUAY, true));
+    } else if (a.kind === 'bridge') {
+      capCell(MAT.paving, a.outer, a.holes, 0.05, C_BRIDGE.map((v) => v * 1.05), 3);
+      ringWalls(a.outer, a.outerCut, -1.1, 0.05, C_BRIDGE, false);
+      // parapets sur les grands côtés
+      for (let e = 0; e < a.outer.length; e++) {
+        if (a.outerCut[e]) continue;
+        const p = a.outer[e], q = a.outer[(e + 1) % a.outer.length];
+        if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 14) continue;
+        const inn = offsetRing(a.outer, a.outer.map(() => -0.35));
+        const pi = inn[e], qi = inn[(e + 1) % a.outer.length];
+        wallQ(MAT.plain, [q[0], 0.05, q[1]], [p[0], 0.05, p[1]], [p[0], 1.0, p[1]], [q[0], 1.0, q[1]], [[0, 0], [1, 0], [1, 1], [0, 1]], C_BRIDGE);
+        wallQ(MAT.plain, [pi[0], 0.05, pi[1]], [qi[0], 0.05, qi[1]], [qi[0], 1.0, qi[1]], [pi[0], 1.0, pi[1]], [[0, 0], [1, 0], [1, 1], [0, 1]], C_BRIDGE);
+        flat(MAT.plain, [p[0], 1.0, p[1]], [q[0], 1.0, q[1]], [qi[0], 1.0, qi[1]], [pi[0], 1.0, pi[1]], [[0, 0], [1, 0], [1, 1], [0, 1]], C_BRIDGE);
+      }
+    }
+  }
+  // 2) Chaussées, trottoirs, rails, réverbères, arbres d'alignement
+  const order = ['path', 'service', 'minor', 'tertiary', 'secondary', 'primary', 'trunk', 'motorway'];
+  for (const l of S.lines) {
+    const rc = roadClass(l);
+    const cum = cumLen(l.pts), L = cum[cum.length - 1];
+    if (L < 0.5) continue;
+    if (l.cls === 'transit' && l.sub === 'tram') {
+      ribbon(MAT.asphalt, l.pts, -1.6, 1.6, 0.035, rgb(0xb8bcbf), 'world', 4);
+      for (const o of [-0.72, 0.72]) ribbon(MAT.plain, l.pts, o - 0.04, o + 0.04, 0.05, C_RAIL, 'world', 1);
+      continue;
+    }
+    const w = ROAD_W[rc]; if (!w) continue;
+    const lvl = Math.max(0, order.indexOf(l.cls));
+    const footish = rc === 'footway' || rc === 'cycleway' || rc === 'path';
+    const cob = rc === 'pedestrian' || /sett|paving|cobble/.test(l.surface) || (rc === 'minor' && isOld(l.pts[0]));
+    const m = footish ? MAT.paving : cob ? MAT.cobbles : (rc === 'primary' || rc === 'secondary' || rc === 'trunk') ? MAT.marked : MAT.asphalt;
+    const y = footish ? 0.03 : 0.02 + lvl * 0.002;
+    if (m === MAT.marked) ribbon(m, l.pts, -w / 2, w / 2, y, C_ASPH, 'across', 6);
+    else ribbon(m, l.pts, -w / 2, w / 2, y, C_ASPH, 'world', m === MAT.cobbles ? 2 : m === MAT.paving ? 3 : 4);
+    // trottoirs, coupés aux carrefours
+    const sw = WALK_W[rc];
+    if (sw && !cob) {
+      const cuts: [number, number][] = [];
+      for (let i = 0; i < l.pts.length; i++) {
+        const p = l.pts[i];
+        for (const j of jlist) if (Math.abs(j.x - p[0]) < 0.02 && Math.abs(j.z - p[1]) < 0.02) cuts.push([cum[i] - j.rad, cum[i] + j.rad]);
+      }
+      cuts.sort((a, b) => a[0] - b[0]);
+      const keep: [number, number][] = []; let s0 = 0;
+      for (const [a, b] of cuts) { if (a > s0 + 0.5) keep.push([s0, Math.min(a, L)]); s0 = Math.max(s0, b); }
+      if (s0 < L - 0.5) keep.push([s0, L]);
+      for (const [a, b] of keep) {
+        if (b - a < 1) continue;
+        const part = sub(l.pts, cum, a, b);
+        ribbon(MAT.paving, part, w / 2, w / 2 + sw, CURB, C_ASPH, 'world', 3);
+        ribbon(MAT.paving, part, -w / 2 - sw, -w / 2, CURB, C_ASPH, 'world', 3);
+        curb(part, w / 2, -1, 0, CURB, C_CURB);
+        curb(part, -w / 2, 1, 0, CURB, C_CURB);
+      }
+      // passages piétons inventés à l'entrée des carrefours des grands axes
+      if (lvl >= 3) for (const [a, b] of cuts) for (const s of [a + 0.6, b - 2.6]) {
+        if (s < 0.5 || s + 2 > L - 0.5) continue;
+        const part = sub(l.pts, cum, s, s + 2.0);
+        for (let k = 0; k < Math.floor(w / 1.0); k++) { const o = -w / 2 + 0.25 + k * 1.0; ribbon(MAT.plain, part, o, o + 0.5, y + 0.004, C_WHITE, 'world', 1); }
+      }
+    }
+    // réverbères (un côté sur deux, tous les ~24 m) ; arbres d'alignement sur les boulevards
+    if (!footish && rc !== 'service') {
+      const N = normals(l.pts);
+      const off = cob ? w / 2 - 0.4 : w / 2 + (sw ?? 1) - 0.35;
+      for (let s = 8 + rnd(L, 3) * 6, k = 0; s < L - 4; s += 24, k++) {
+        const side = k % 2 ? 1 : -1;
+        const i = Math.max(0, cum.findIndex((c) => c >= s) - 1);
+        const t = (s - cum[i]) / ((cum[i + 1] - cum[i]) || 1);
+        const p: Pt = [l.pts[i][0] + (l.pts[i + 1][0] - l.pts[i][0]) * t + N[i][0] * off * side, l.pts[i][1] + (l.pts[i + 1][1] - l.pts[i][1]) * t + N[i][1] * off * side];
+        if (jlist.some((j) => Math.hypot(j.x - p[0], j.z - p[1]) < j.rad)) continue;
+        if (!insideBld(S, p, 0.3)) lamp(p[0], p[1]);
+      }
+      if ((rc === 'primary' || rc === 'secondary' || rc === 'trunk') && sw) {
+        for (let s = 5, k = 0; s < L - 3; s += 8.5, k++) {
+          const i = Math.max(0, cum.findIndex((c) => c >= s) - 1);
+          const t = (s - cum[i]) / ((cum[i + 1] - cum[i]) || 1);
+          for (const side of [1, -1]) {
+            const o = w / 2 + sw * 0.55;
+            const p: Pt = [l.pts[i][0] + (l.pts[i + 1][0] - l.pts[i][0]) * t + N[i][0] * o * side, l.pts[i][1] + (l.pts[i + 1][1] - l.pts[i][1]) * t + N[i][1] * o * side];
+            if (jlist.some((j) => Math.hypot(j.x - p[0], j.z - p[1]) < j.rad + 1)) continue;
+            if (insideBld(S, p, 2.2)) continue;
+            tree(p[0], p[1], 1.25, hash(Math.round(p[0] * 10), Math.round(p[1] * 10)));
+          }
+        }
+      }
+    }
+  }
+  // 3) Arbres des parcs et jardins (semis stable, indépendant des cellules)
+  for (const a of S.areas) {
+    if (a.kind !== 'green' && a.kind !== 'wood') continue;
+    const step = a.kind === 'wood' ? 6 : 11;
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (const p of a.outer) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+    if ((x1 - x0) * (z1 - z0) < 150) continue;
+    if (CELL && (x1 < CELL.x0 || x0 > CELL.x1 || z1 < CELL.z0 || z0 > CELL.z1)) continue;
+    for (let gx = Math.floor(x0 / step); gx <= Math.ceil(x1 / step); gx++) for (let gz = Math.floor(z0 / step); gz <= Math.ceil(z1 / step); gz++) {
+      const hsh = hash(gx * 3 + 1, gz * 5 + 2);
+      if (a.kind === 'green' && hsh > 0.55) continue;
+      const p: Pt = [(gx + 0.2 + hash(gx, gz) * 0.6) * step, (gz + 0.2 + hash(gz, gx + 9) * 0.6) * step];
+      if (!inCell(p[0], p[1]) || !polyIn(p, a) || insideBld(S, p, 1.8)) continue;
+      tree(p[0], p[1], 0.85 + hsh * 0.6, hsh);
+    }
+  }
+}
+/** Dalle d'un polygone (avec trous) : triangulée en entier, seuls les triangles dont le centre est dans la cellule sont émis. */
+function capCell(m: number, outer: Pt[], holes: Pt[][], y: number, col: number[], uvScale: number) {
+  if (CELL) {
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (const p of outer) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+    if (x1 < CELL.x0 || x0 > CELL.x1 || z1 < CELL.z0 || z0 > CELL.z1) return;
+  }
+  const flat: number[] = [], hi: number[] = [];
+  for (const p of outer) flat.push(p[0], p[1]);
+  for (const h of holes) { hi.push(flat.length / 2); for (const p of h) flat.push(p[0], p[1]); }
+  const tri = earcut(flat, hi.length ? hi : undefined, 2);
+  const o = B[m];
+  for (let k = 0; k < tri.length; k += 3) {
+    let [i0, i1, i2] = [tri[k], tri[k + 1], tri[k + 2]];
+    const cx = (flat[i0 * 2] + flat[i1 * 2] + flat[i2 * 2]) / 3, cz = (flat[i0 * 2 + 1] + flat[i1 * 2 + 1] + flat[i2 * 2 + 1]) / 3;
+    if (!inCell(cx, cz)) continue;
+    const cr = (flat[i1 * 2 + 1] - flat[i0 * 2 + 1]) * (flat[i2 * 2] - flat[i0 * 2]) - (flat[i1 * 2] - flat[i0 * 2]) * (flat[i2 * 2 + 1] - flat[i0 * 2 + 1]);
+    if (cr < 0) [i1, i2] = [i2, i1];
+    const base = o.p.length / 3;
+    for (const i of [i0, i1, i2]) { o.p.push(flat[i * 2], y, flat[i * 2 + 1]); o.n.push(0, 1, 0); o.u.push(flat[i * 2] / uvScale, flat[i * 2 + 1] / uvScale); o.c.push(col[0], col[1], col[2]); }
+    o.i.push(base, base + 1, base + 2);
+  }
+}
+/** Murs le long d'un anneau. toWater : faces tournées vers l'intérieur du polygone (quais), sinon vers l'extérieur. */
+function ringWalls(r: Pt[], cut: boolean[], y0: number, y1: number, col: number[], toWater: boolean) {
+  for (let e = 0; e < r.length; e++) {
+    if (cut[e]) continue;
+    const p0 = r[e], p1 = r[(e + 1) % r.length];
+    const [l, rr] = toWater ? [p0, p1] : [p1, p0];
+    wallQ(MAT.plain, [l[0], y0, l[1]], [rr[0], y0, rr[1]], [rr[0], y1, rr[1]], [l[0], y1, l[1]], [[0, 0], [1, 0], [1, 1], [0, 1]], col);
+  }
+}
+
 self.onmessage = async (ev: MessageEvent<Req>) => {
   const r = ev.data;
   const tk = `${r.z}/${r.x}/${r.y}`;
@@ -376,6 +753,11 @@ self.onmessage = async (ev: MessageEvent<Req>) => {
     const list = tile.cells.get(`${r.ci},${r.cj}`) ?? [];
     B = Array.from({ length: NMAT }, () => new Buf());
     for (const b of list) building(b, r.old);
+    const n = 2 ** r.z, q = EXT / CELLS;
+    const a = tile.streets.toL(r.ci * q, r.cj * q), b2 = tile.streets.toL((r.ci + 1) * q, (r.cj + 1) * q);
+    CELL = { x0: a[0], x1: b2[0], z0: a[1], z1: b2[1] };
+    streets(tile.streets, r.old);
+    CELL = null; void n;
     const g = pack();
     B = [];
     (self as unknown as Worker).postMessage({ type: 'cell', key: r.key, count: list.length, ...g }, [g.pos.buffer, g.nor.buffer, g.uv.buffer, g.col.buffer, g.idx.buffer]);
