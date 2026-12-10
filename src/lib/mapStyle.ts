@@ -14,96 +14,96 @@ import { DEM_ATTRIBUTION, DEM_URL, GLYPHS_URL, RELIEF, TILEJSON_URL } from './co
  */
 
 /**
- * Jour « lin pastel » : gris clair à peine lilas, eau bleu pastel, parcs menthe, routes blanches fines
- * sans liseré jaune. La hiérarchie vient du ton et de l'épaisseur, pas de la couleur.
+ * Jour « ville miniature » : pierre claire, toits ardoise, verts nuancés, eau bleu-vert mate.
+ * Nuit : eau bleu pétrole, bâtiments bleu ardoise, quelques accents ambrés sur les grands axes.
+ * Aube et crépuscule : palette intermédiaire légèrement rosée (voir mixPalette).
+ * La hiérarchie vient du ton et de l'épaisseur ; aucune couleur saturée hors des repères.
  */
 export type Palette = Record<
   | 'land' | 'landShade' | 'urban' | 'urbanEdge' | 'ocean' | 'water' | 'coast' | 'river' | 'waterLabel' | 'sage' | 'forest' | 'sand' | 'ice'
   | 'building' | 'buildingEdge' | 'path' | 'rail' | 'minor' | 'minorCase' | 'major' | 'majorCase' | 'motorway' | 'motorwayCase'
-  | 'minorLow' | 'majorLow' | 'motorwayLow' | 'shieldText' | 'label' | 'labelSoft' | 'labelFaint' | 'halo' | 'boundary' | 'grid' | 'oceanDeep' | 'buildingTop' | 'hillShadow' | 'hillHighlight', string>;
+  | 'minorLow' | 'majorLow' | 'motorwayLow' | 'shieldText' | 'label' | 'labelSoft' | 'labelFaint' | 'halo' | 'boundary' | 'grid' | 'oceanDeep' | 'buildingTop' | 'roof' | 'hillShadow' | 'hillHighlight', string>;
 
 export const DAY: Palette = {
-  land: '#f1f0f4',
-  landShade: '#eceaf0',
-  urban: '#ebe9ef',
-  urbanEdge: '#e0dde7',
-  ocean: '#b9d3e8',
-  water: '#c2dbee',
-  coast: '#9cbcd8',
-  river: '#9ec3e2',
-  waterLabel: '#4f7397',
-  sage: '#dcecdf',
-  forest: '#d0e5d4',
-  sand: '#f2ebdf',
-  ice: '#fafbfd',
-  building: '#e4e1ec',
-  buildingEdge: '#d3cfdd',
-  path: '#c6c3d0',
-  rail: '#bdb9c8',
-  minor: '#ffffff',
-  minorCase: '#e2dfe8',
-  major: '#ffffff',
-  majorCase: '#d2cedb',
-  motorway: '#fffaf7',
-  motorwayCase: '#e6d3cc',
-  minorLow: '#dad7e1',
-  majorLow: '#cdc9d6',
-  motorwayLow: '#dcc6bf',
-  shieldText: '#55606f',
-  label: '#2a2840',
-  labelSoft: '#635f78',
-  labelFaint: '#8e8aa0',
-  halo: '#f3f2f6',
-  boundary: '#b0a9c4',
-  grid: '#a9b5cc',
-  oceanDeep: '#a5c2db',
-  buildingTop: '#ebe8f3',
-  hillShadow: '#7d7699',
+  land: '#ece7dc',
+  landShade: '#e5dfd1',
+  urban: '#e7e1d4',
+  urbanEdge: '#dcd4c3',
+  ocean: '#9ec3c2',
+  water: '#a4c8c4',
+  coast: '#86afac',
+  river: '#93bdb9',
+  waterLabel: '#3d6b6b',
+  sage: '#d2ddc0',
+  forest: '#bccfa8',
+  sand: '#eee4cf',
+  ice: '#f6f6f2',
+  building: '#dcd3c1',
+  buildingEdge: '#c8bea9',
+  path: '#c8bfab',
+  rail: '#bbb29f',
+  minor: '#faf7f0',
+  minorCase: '#d9d0bd',
+  major: '#fffcf6',
+  majorCase: '#cbc0a9',
+  motorway: '#f8ecda',
+  motorwayCase: '#d3bd9c',
+  minorLow: '#d6cdba',
+  majorLow: '#cabfa8',
+  motorwayLow: '#cfb894',
+  shieldText: '#59554a',
+  label: '#2f323d',
+  labelSoft: '#5e606b',
+  labelFaint: '#8a8a8c',
+  halo: '#f1ede4',
+  boundary: '#b2a78f',
+  grid: '#a7b6b8',
+  oceanDeep: '#8ab3b3',
+  buildingTop: '#efe8da',
+  roof: '#b3bac3',
+  hillShadow: '#6d6858',
   hillHighlight: '#ffffff',
 };
 
-/**
- * Nuit « encre violette » (esprit Minimo Night) : terrain bleu-violet très sombre, eau plus profonde soulignée d'un trait bleu,
- * routes en lignes fines à peine plus claires, libellés pâles et calmes.
- */
 export const NIGHT: Palette = {
-  land: '#131628',
-  landShade: '#131628',
-  urban: '#171a2f',
-  urbanEdge: '#1c2036',
-  ocean: '#0a0c1c',
-  water: '#0b0e20',
-  coast: '#3a4f8c',
-  river: '#4a63b0',
-  waterLabel: '#8597d6',
-  sage: '#141d2a',
-  forest: '#131c28',
-  sand: '#191b2c',
-  ice: '#20243a',
-  building: '#1f2340',
-  buildingEdge: '#2a2f52',
-  path: '#2d3150',
-  rail: '#2f3352',
-  minor: '#262a46',
-  minorCase: '#131628',
-  major: '#383e62',
-  majorCase: '#131628',
-  motorway: '#4d4a74',
-  motorwayCase: '#131628',
-  minorLow: '#22263f',
-  majorLow: '#333858',
-  motorwayLow: '#48466e',
-  shieldText: '#c9d2e3',
-  label: '#e3e1f0',
-  labelSoft: '#9a98b8',
-  labelFaint: '#6e6c8c',
-  halo: '#0f1222',
-  boundary: '#45436c',
-  grid: '#5a6aa8',
-  oceanDeep: '#080a18',
-  buildingTop: '#272c4e',
-  hillShadow: '#04050c',
-  hillHighlight: '#3d4378',
+  land: '#161c28',
+  landShade: '#161c28',
+  urban: '#1a202d',
+  urbanEdge: '#1f2635',
+  ocean: '#0b2730',
+  water: '#0f3039',
+  coast: '#2a5660',
+  river: '#2d606b',
+  waterLabel: '#7eaab1',
+  sage: '#17231f',
+  forest: '#15201c',
+  sand: '#1c2028',
+  ice: '#232933',
+  building: '#212a3a',
+  buildingEdge: '#2b3449',
+  path: '#2b3242',
+  rail: '#2d3343',
+  minor: '#272e3f',
+  minorCase: '#161c28',
+  major: '#4a4337',
+  majorCase: '#161c28',
+  motorway: '#7d6440',
+  motorwayCase: '#161c28',
+  minorLow: '#222939',
+  majorLow: '#3c3833',
+  motorwayLow: '#655237',
+  shieldText: '#d4cec2',
+  label: '#e7e3d9',
+  labelSoft: '#a3a5b2',
+  labelFaint: '#6f7487',
+  halo: '#121824',
+  boundary: '#474d63',
+  grid: '#4d6677',
+  oceanDeep: '#092129',
+  buildingTop: '#2b3448',
+  roof: '#3c4762',
+  hillShadow: '#05070b',
+  hillHighlight: '#394858',
 };
 
 function parse(c: string): [number, number, number] {
@@ -111,15 +111,26 @@ function parse(c: string): [number, number, number] {
   return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 }
 const hex = (n: number) => Math.round(n).toString(16).padStart(2, '0');
-/** Mélange jour → nuit : t = 0 jour, t = 1 nuit. */
-export function mixPalette(t: number): Palette {
+function mixHex(x: string, y: string, t: number) {
+  const a = parse(x);
+  const b = parse(y);
+  return '#' + [0, 1, 2].map((i) => hex(a[i] + (b[i] - a[i]) * t)).join('');
+}
+function mix2(A: Palette, B: Palette, t: number): Palette {
   const out = {} as Palette;
-  for (const k of Object.keys(DAY) as (keyof Palette)[]) {
-    const a = parse(DAY[k]);
-    const b = parse(NIGHT[k]);
-    out[k] = '#' + [0, 1, 2].map((i) => hex(a[i] + (b[i] - a[i]) * t)).join('');
-  }
+  for (const k of Object.keys(A) as (keyof Palette)[]) out[k] = mixHex(A[k], B[k], t);
   return out;
+}
+/** Aube / crépuscule : mi-chemin jour–nuit, légèrement réchauffé (rose cendré) sur le sol et les bâtiments, pas sur l'eau. */
+const WARM: Partial<Record<keyof Palette, string>> = { land: '#c9a597', landShade: '#c9a597', urban: '#c49e92', urbanEdge: '#b8948a', building: '#b99a90', buildingTop: '#c4a296', roof: '#6d6278', halo: '#8a7480' };
+export const DUSK: Palette = (() => {
+  const m = mix2(DAY, NIGHT, 0.5);
+  for (const [k, w] of Object.entries(WARM) as [keyof Palette, string][]) m[k] = mixHex(m[k], w, 0.35);
+  return m;
+})();
+/** t = 0 plein jour, 0,5 soleil à l'horizon (aube/crépuscule), 1 nuit. */
+export function mixPalette(t: number): Palette {
+  return t <= 0.5 ? mix2(DAY, DUSK, t * 2) : mix2(DUSK, NIGHT, t * 2 - 1);
 }
 
 const FONT = ['Noto Sans Regular'];
@@ -131,6 +142,8 @@ const z = (...stops: number[]): ExpressionSpecification =>
 const lin = (...stops: (number | string)[]): ExpressionSpecification =>
   ['interpolate', ['linear'], ['zoom'], ...stops] as unknown as ExpressionSpecification;
 const cls = (...c: string[]): ExpressionSpecification => ['match', ['get', 'class'], c, true, false];
+/** Hauteur d'un bâtiment (m) : celle du schéma OpenMapTiles, bornée pour garder des proportions crédibles. */
+const BH: ExpressionSpecification = ['max', 3, ['coalesce', ['get', 'render_height'], 5]];
 const notTunnel: ExpressionSpecification = ['!=', ['get', 'brunnel'], 'tunnel'];
 
 type Key = keyof Palette;
@@ -220,6 +233,8 @@ export function buildStyle(P: Palette = DAY, relief = RELIEF): StyleSpecificatio
       } : {}),
     } as StyleSpecification['sources'],
     transition: { duration: 900, delay: 0 },
+    // Lumière douce venue du sud-ouest : façades nuancées, sans ombres dures.
+    light: { anchor: 'map', position: [1.2, 215, 35], color: '#fffaf2', intensity: 0.38 },
     // Globe à l'échelle mondiale ; MapLibre repasse seul en projection plane en s'approchant du sol.
     projection: { type: 'globe' },
     // Halo atmosphérique bleuté très fin, visible autour du globe et effacé à l'approche de la ville.
@@ -325,11 +340,12 @@ export function buildStyle(P: Palette = DAY, relief = RELIEF): StyleSpecificatio
 
       // ---- Bâtiments ----
       {
-        id: 'building', type: 'fill', source: 'omt', 'source-layer': 'building', minzoom: 13.5,
+        // Empreintes au sol : texture des îlots dès l'échelle de la ville, avant les volumes.
+        id: 'building', type: 'fill', source: 'omt', 'source-layer': 'building', minzoom: 13,
         paint: {
-          'fill-color': P.building,
+          'fill-color': lin(13, P.building, 14.5, P.roof),
           'fill-outline-color': P.buildingEdge,
-          'fill-opacity': lin(13.5, 0, 14.5, 1),
+          'fill-opacity': lin(13, 0, 13.8, 0.9),
         },
       },
 
@@ -352,16 +368,28 @@ export function buildStyle(P: Palette = DAY, relief = RELIEF): StyleSpecificatio
       },
       ...roadLayers(P),
 
-      // ---- Bâtiments en volume (hauteurs OSM, souvent estimées : volume discret, pas d'effet maquette) ----
+      // ---- Bâtiments en volume : empreinte OSM, hauteur réelle (height ou étages) ; sinon valeur basse par défaut du schéma.
+      // Apparition progressive au zoom de quartier ; murs pierre, toit ardoise (fine dalle posée au sommet).
       {
-        id: 'building-3d', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 15,
+        id: 'building-3d', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 14,
         filter: ['!=', ['get', 'hide_3d'], true],
         paint: {
           'fill-extrusion-color': P.buildingTop,
-          'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 15, 0, 16, ['*', 0.75, ['coalesce', ['get', 'render_height'], 6]]],
-          'fill-extrusion-base': ['interpolate', ['linear'], ['zoom'], 15, 0, 16, ['coalesce', ['get', 'render_min_height'], 0]],
-          'fill-extrusion-opacity': 0.78,
+          'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 15.5, BH],
+          'fill-extrusion-base': ['interpolate', ['linear'], ['zoom'], 14, 0, 15.5, ['coalesce', ['get', 'render_min_height'], 0]],
+          'fill-extrusion-opacity': lin(14, 0, 14.6, 0.95),
           'fill-extrusion-vertical-gradient': true,
+        },
+      },
+      {
+        id: 'building-roof', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 14,
+        filter: ['!=', ['get', 'hide_3d'], true],
+        paint: {
+          'fill-extrusion-color': P.roof,
+          'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 15.5, ['+', BH, 0.7]],
+          'fill-extrusion-base': ['interpolate', ['linear'], ['zoom'], 14, 0, 15.5, BH],
+          'fill-extrusion-opacity': lin(14, 0, 14.6, 0.95),
+          'fill-extrusion-vertical-gradient': false,
         },
       },
 
@@ -417,8 +445,8 @@ export function buildStyle(P: Palette = DAY, relief = RELIEF): StyleSpecificatio
       {
         id: 'poi-dot', type: 'circle', source: 'omt', 'source-layer': 'poi', minzoom: 15, filter: POI_FILTER,
         paint: {
-          'circle-radius': lin(15, 2.4, 18, 4.2), 'circle-color': P.labelSoft, 'circle-stroke-color': P.halo, 'circle-stroke-width': 1,
-          'circle-opacity': lin(15, 0, 15.6, 0.9), 'circle-stroke-opacity': lin(15, 0, 15.6, 1),
+          'circle-radius': lin(15, 2, 18, 4), 'circle-color': P.labelSoft, 'circle-stroke-color': P.halo, 'circle-stroke-width': 1,
+          'circle-opacity': lin(15, 0, 15.6, 0.75), 'circle-stroke-opacity': lin(15, 0, 15.6, 0.7),
         },
       },
       {

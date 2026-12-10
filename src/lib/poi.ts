@@ -129,7 +129,7 @@ function fromPhoton(f: PhotonFeature): PlaceResult {
   const p = f.properties;
   const s = (k: string) => (p[k] == null ? undefined : String(p[k]));
   const key = s('osm_key'), val = s('osm_value'), type = s('type');
-  const isCity = key === 'place' && ['city', 'town', 'village', 'municipality', 'hamlet', 'suburb'].includes(val ?? '');
+  const isCity = key === 'place' && ['city', 'town', 'village', 'municipality', 'hamlet', 'suburb', 'province', 'state'].includes(val ?? ''); // Tokyo : « province » dans OSM
   const isAddr = !isCity && (type === 'house' && !s('name') || key === 'building' || key === 'highway');
   const street = [s('housenumber'), s('street')].filter(Boolean).join(' ');
   const city = s('city') ?? (isCity ? s('name') : undefined);
@@ -138,7 +138,7 @@ function fromPhoton(f: PhotonFeature): PlaceResult {
   return {
     id: `${s('osm_type')}${s('osm_id')}`,
     name,
-    category: isCity ? 'Commune' : isAddr ? 'Adresse' : poiLabel(key, val),
+    category: isCity ? (val === 'province' || val === 'state' ? 'Ville-région' : 'Commune') : isAddr ? 'Adresse' : poiLabel(key, val),
     address: [street !== name ? street : '', [s('postcode'), city].filter(Boolean).join(' '), s('country') !== 'France' ? s('country') : '']
       .filter(Boolean).join(', '),
     city, postcode: s('postcode'), country: s('country'),

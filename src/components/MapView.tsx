@@ -3,7 +3,7 @@ import * as maplibregl from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { buildStyle, FIRST_LABEL_LAYER, mixPalette, type Palette } from '../lib/mapStyle';
-import { lightNow, MERC_MAX_LAT, nightness, onLightChange, shadeImage, sunAltitude, themeMode } from '../lib/sun';
+import { lightNow, MERC_MAX_LAT, onLightChange, shadeImage, sunAltitude, themeMode } from '../lib/sun';
 import { MAP_STYLE_URL } from '../lib/config';
 import { homeCity, homeView } from '../lib/home';
 import { norm2, poiLabel, poiMatches, type PlaceResult, type PoiCategory } from '../lib/poi';
@@ -70,10 +70,26 @@ const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)
  * Vue monde (z ≤ 3) : palette de jour + ombre de nuit mondiale. De z3 à z5, l'ombre s'efface
  * et la palette locale (jour, crépuscule ou nuit au centre de la carte) prend le relais.
  */
+/** 0 plein jour (soleil ≥ 6°), 0,5 soleil à l'horizon, 1 nuit (≤ −6°) ; « Jour » / « Nuit » forcés dans les options. */
+function localNight(lng: number, lat: number) {
+  const m = themeMode();
+  if (m === 'day') return 0;
+  if (m === 'night') return 1;
+  return Math.min(1, Math.max(0, (6 - sunAltitude(lat, lng)) / 12));
+}
+/** Panneaux ivoire le jour, bleu nuit le soir : suit la lumière du lieu regardé (même sur le globe). */
+function setUiTheme(lng: number, lat: number) {
+  const ui = localNight(lng, lat) >= 0.5 ? 'night' : 'day';
+  if (document.documentElement.dataset.ui !== ui) document.documentElement.dataset.ui = ui;
+}
+/**
+ * Vue monde (z ≤ 3) : palette de jour + ombre de nuit mondiale. De z3 à z5, l'ombre s'efface
+ * et la palette locale (jour, crépuscule ou nuit au centre de la carte) prend le relais.
+ */
+(window as unknown as { __sun?: (lng: number, lat: number) => number[] }).__sun = (lng, lat) => [sunAltitude(lat, lng), localNight(lng, lat)]; // aide aux tests
 function themeAt(lng: number, lat: number, zoom: number) {
   const w = Math.min(1, Math.max(0, (zoom - 3) / 2));
-  const m = themeMode();
-  const local = m === 'day' ? 0 : m === 'night' ? 1 : nightness(sunAltitude(lat, lng));
+  const local = localNight(lng, lat);
   const t = w * local;
   return Math.round(t * 50) / 50; // pas de 2 % : évite des mises à jour inutiles
 }
@@ -332,6 +348,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
     const startStyle = buildStyle(mixPalette(startT));
     if (reduceMotion()) startStyle.transition = { duration: 0, delay: 0 };
     document.documentElement.style.setProperty('--land', mixPalette(startT).land);
+    setUiTheme(startC[0], startC[1]);
     const map = new maplibregl.Map({
       container: el.current,
       style: MAP_STYLE_URL || startStyle,
@@ -394,6 +411,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(
         src.updateImage({ url: shadeImage(new Date(now)), coordinates: SHADE_COORDS });
       }
       el.current?.setAttribute('data-night', String(curT));
+      setUiTheme(c.lng, c.lat);
     };
     map.on('load', () => {
       // Repères publics : ronds sombres à cœur clair, regroupés quand ils se serrent. Les missions restent au-dessus (DOM).

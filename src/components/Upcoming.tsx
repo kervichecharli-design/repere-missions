@@ -63,6 +63,7 @@ export const Upcoming = forwardRef<HTMLElement, Props>(function Upcoming(
                   <span className="up__name">{next.title}</span>
                   <Illus id={next.icon} color={categoryOf(next.category).color} size={40} />
                   <span className="up__when"><strong>{when(next)}</strong> · {cityOf(next)}</span>
+                  <span className="up__go" aria-hidden="true"><UiIcon name="arrow" size={16} /></span>
                 </button>
               </li>
               {rest.slice(0, MORE).map((m) => (

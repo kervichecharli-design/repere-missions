@@ -47,9 +47,9 @@ export function setSimTime(v: string | null) {
 }
 (window as unknown as { __repereSim: typeof setSimTime }).__repereSim = setSimTime;
 
-/** Hauteur du Soleil en degrés (SunCalc). */
+/** Hauteur du Soleil en degrés. Le paquet « suncalc » 2.x installé renvoie déjà des degrés (vérifié : ≈ 3° à Tours le 10/12 à 9 h). */
 export function sunAltitude(lat: number, lng: number, at: Date = lightNow()) {
-  return (SunCalc.getPosition(at, lat, lng).altitude * 180) / Math.PI;
+  return SunCalc.getPosition(at, lat, lng).altitude;
 }
 
 /** 0 = jour (Soleil ≥ 0°), 1 = nuit (Soleil ≤ −6°), mélange linéaire entre les deux (aube, crépuscule). */
